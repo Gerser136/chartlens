@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ChartLens">
+<meta name="theme-color" content="#0b0b0a">
+<title>ChartLens</title>
+<style>
+:root{
+  --bg:#0b0b0a; --panel:#141412; --line:#2a2a26;
+  --text:#ece8df; --text-dim:#8a867b;
+  --amber:#ffb000; --green:#2ecc71; --red:#ff4d4d;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--amber)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+/* header */
+.top{
+  position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;
+  padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+  background:var(--bg);border-bottom:1px solid var(--line);
+}
+.brand{font-weight:700;letter-spacing:.18em;font-size:18px}
+.brand .a{color:var(--amber)} .brand .b{color:var(--text)}
+.icon{background:none;border:1px solid var(--line);border-radius:8px;width:38px;height:38px;font-size:18px;color:var(--text-dim)}
+.icon:hover{color:var(--amber);border-color:var(--amber)}
+
+/* layout */
+main{max-width:980px;margin:0 auto;padding:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card-h{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+h2{margin:0;font-size:15px;font-weight:700;color:var(--amber)}
+.dim{color:var(--text-dim)}
+
+/* inputs: 16px ALWAYS so iOS never auto-zooms */
+input[type=text],input[type=password],input[type=number]{
+  font-size:16px;font-family:inherit;color:var(--text);background:var(--bg);
+  border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-width:0;width:100%;
+}
+input::placeholder{color:var(--text-dim)}
+.add{display:flex;gap:8px}
+.btn{background:var(--amber);color:#0b0b0a;border:0;border-radius:8px;padding:0 16px;font-weight:700;min-height:40px}
+.btn:active{opacity:.8}
+.msg{min-height:20px;margin:6px 0 4px;font-size:13px;color:var(--red)}
+.msg.ok{color:var(--text-dim)}
+
+/* watchlist grid: table-like on desktop */
+.grid{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(4,minmax(0,1fr)) 44px;gap:8px;align-items:center}
+.grid>*{min-width:0}
+.head{color:var(--text-dim);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.num{text-align:right}
+.row{padding:10px 8px;border-bottom:1px solid var(--line)}
+.row .sym{font-weight:700;letter-spacing:.04em}
+.row .cell{text-align:right;color:var(--text-dim)}
+.row .del{justify-self:end;background:none;border:1px solid var(--line);border-radius:8px;width:34px;height:34px;color:var(--text-dim)}
+.row .del:hover{color:var(--red);border-color:var(--red)}
+.empty{padding:22px 8px;text-align:center;color:var(--text-dim)}
+.cell::before{display:none}
+
+/* settings panel */
+.panel{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;display:none;
+  padding:calc(12px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom))}
+.panel.open{display:block}
+.panel-in{max-width:560px;margin:0 auto}
+.panel-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.panel-h h2{font-size:17px}
+.ver{color:var(--text-dim);font-size:12px;margin-left:8px;font-weight:400}
+.sec{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.sec h3{margin:0 0 8px;font-size:14px;color:var(--text)}
+.sec p{margin:6px 0 0;font-size:12px;color:var(--text-dim)}
+
+/* phone portrait: stacked rows */
+@media (max-width:640px) and (orientation:portrait){
+  main{padding:10px}
+  .head{display:none}
+  .row{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:"sym sym sym del" "price chg adv adr";row-gap:6px}
+  .row .sym{grid-area:sym;font-size:16px}
+  .row .del{grid-area:del}
+  .row .cell{text-align:left}
+  .row .cell::before{display:block;font-size:10px;color:var(--text-dim);content:attr(data-label)}
+  .row [data-label=Price]{grid-area:price} .row [data-label="Chg%"]{grid-area:chg}
+  .row [data-label="ADV$"]{grid-area:adv} .row [data-label="ADR%"]{grid-area:adr}
+}
+/* phone landscape: height-based (landscape phones are wider than 640px) */
+@media (max-height:500px){
+  .top{padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
+  .icon{width:32px;height:32px}
+  main{padding:8px 12px}
+  .row{padding:6px 8px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="a">CHART</span><span class="b">LENS</span></div>
+  <button id="btnSettings" class="icon" type="button" aria-label="Open settings">&#9881;</button>
+</header>
+
+<main>
+  <section class="card" aria-labelledby="wlTitle">
+    <div class="card-h"><h2 id="wlTitle">Current Watchlist</h2><span id="count" class="dim"></span></div>
+    <div class="add">
+      <input id="tickerInput" type="text" placeholder="Add ticker (e.g. AAPL, MSFT)" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Ticker symbol">
+      <button id="btnAdd" class="btn" type="button">Add</button>
+    </div>
+    <div id="msg" class="msg" role="status" aria-live="polite"></div>
+    <div class="grid head" aria-hidden="true">
+      <div>Symbol</div><div class="num">Price</div><div class="num">Chg%</div><div class="num">ADV$</div><div class="num">ADR%</div><div></div>
+    </div>
+    <div id="rows"></div>
+    <div id="empty" class="empty">Your watchlist is empty. Type a ticker above and tap Add.</div>
+  </section>
+</main>
+
+<div id="settings" class="panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="panel-in">
+    <div class="panel-h">
+      <h2 id="setTitle">Settings<span id="ver" class="ver"></span></h2>
+      <button id="btnClose" class="icon" type="button" aria-label="Close settings">&#10005;</button>
+    </div>
+    <div class="sec">
+      <h3>Data Source</h3>
+      <input id="proxyUrl" type="text" inputmode="url" placeholder="https://your-worker.workers.dev" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Worker URL">
+      <p>Saved on this device. Prices connect in Phase 2; until then they show "-".</p>
+    </div>
+    <div class="sec">
+      <h3>About</h3>
+      <p><a href="https://www.tradingview.com/" target="_blank" rel="noopener">Charting by TradingView</a></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+var VERSION = 'v1.0';
+var LS_LIST = 'wm-watchlist';
+var LS_PROXY = 'wm-proxy-url';
+var TICKER_RE = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
+var tickers = [];
+
+function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+
+function loadList(){
+  try {
+    var a = JSON.parse(lsGet(LS_LIST) || '[]');
+    tickers = Array.isArray(a) ? a.filter(function(s){ return typeof s === 'string' && TICKER_RE.test(s); }) : [];
+  } catch(e){ tickers = []; }
+}
+function saveList(){ lsSet(LS_LIST, JSON.stringify(tickers)); }
+
+function showMsg(text, ok){
+  var m = $('msg');
+  m.textContent = text || '';
+  m.className = 'msg' + (ok ? ' ok' : '');
+}
+
+function addTickers(raw){
+  var parts = raw.toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  if (!parts.length){ showMsg('Type a ticker first, for example AAPL.'); return; }
+  var added = [], dup = [], bad = [];
+  parts.forEach(function(s){
+    if (!TICKER_RE.test(s)) bad.push(s);
+    else if (tickers.indexOf(s) >= 0 || added.indexOf(s) >= 0) dup.push(s);
+    else added.push(s);
+  });
+  tickers = tickers.concat(added);
+  if (added.length) saveList();
+  render();
+  var notes = [];
+  if (bad.length) notes.push('Not a valid ticker: ' + bad.join(', ') + '.');
+  if (dup.length) notes.push('Already in the list: ' + dup.join(', ') + '.');
+  if (added.length && !notes.length) showMsg('Added ' + added.join(', ') + '.', true);
+  else showMsg(notes.join(' '));
+  if (added.length || !bad.length) $('tickerInput').value = bad.join(' ');
+}
+
+function removeTicker(sym){
+  tickers = tickers.filter(function(s){ return s !== sym; });
+  saveList();
+  showMsg('Removed ' + sym + '.', true);
+  render();
+}
+
+function cell(label, text){
+  var d = document.createElement('div');
+  d.className = 'cell';
+  d.setAttribute('data-label', label);
+  d.textContent = text;
+  return d;
+}
+
+function render(){
+  var rows = $('rows');
+  rows.textContent = '';
+  tickers.forEach(function(sym){
+    var r = document.createElement('div');
+    r.className = 'grid row';
+    r.setAttribute('data-sym', sym);
+    var s = document.createElement('div');
+    s.className = 'sym'; s.textContent = sym;
+    r.appendChild(s);
+    r.appendChild(cell('Price', '-'));
+    r.appendChild(cell('Chg%', '-'));
+    r.appendChild(cell('ADV$', '-'));
+    r.appendChild(cell('ADR%', '-'));
+    var b = document.createElement('button');
+    b.className = 'del'; b.type = 'button';
+    b.setAttribute('aria-label', 'Remove ' + sym);
+    b.innerHTML = '&#10005;';
+    b.addEventListener('click', function(){ removeTicker(sym); });
+    r.appendChild(b);
+    rows.appendChild(r);
+  });
+  $('empty').style.display = tickers.length ? 'none' : 'block';
+  $('count').textContent = tickers.length ? tickers.length + (tickers.length === 1 ? ' ticker' : ' tickers') : '';
+}
+
+function openSettings(){ $('settings').classList.add('open'); }
+function closeSettings(){ $('settings').classList.remove('open'); }
+
+function init(){
+  $('ver').textContent = VERSION;
+  $('proxyUrl').value = lsGet(LS_PROXY) || '';
+  $('proxyUrl').addEventListener('change', function(){ lsSet(LS_PROXY, $('proxyUrl').value.trim()); });
+  $('btnAdd').addEventListener('click', function(){ addTickers($('tickerInput').value); });
+  $('tickerInput').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); addTickers($('tickerInput').value); } });
+  $('btnSettings').addEventListener('click', openSettings);
+  $('btnClose').addEventListener('click', closeSettings);
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeSettings(); });
+  loadList();
+  render();
+}
+init();
+</script>
+</body>
+</html>
