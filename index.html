@@ -69,6 +69,12 @@ input::placeholder{color:var(--text-dim)}
 .empty{padding:22px 8px;text-align:center;color:var(--text-dim)}
 .cell::before{display:none}
 
+.row .cell.up{color:var(--green)} .row .cell.down{color:var(--red)}
+.card-h .tools{display:flex;align-items:center;gap:8px}
+.card-h .icon{width:32px;height:32px;font-size:16px}
+.status{margin:2px 0 6px;font-size:12px;color:var(--text-dim);min-height:18px}
+.sec .btn{margin-top:10px}
+
 /* settings panel */
 .panel{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;display:none;
   padding:calc(12px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom))}
@@ -110,12 +116,13 @@ input::placeholder{color:var(--text-dim)}
 
 <main>
   <section class="card" aria-labelledby="wlTitle">
-    <div class="card-h"><h2 id="wlTitle">Current Watchlist</h2><span id="count" class="dim"></span></div>
+    <div class="card-h"><h2 id="wlTitle">Current Watchlist</h2><div class="tools"><span id="count" class="dim"></span><button id="btnRefresh" class="icon" type="button" aria-label="Refresh prices">&#8635;</button></div></div>
     <div class="add">
       <input id="tickerInput" type="text" placeholder="Add ticker (e.g. AAPL, MSFT)" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Ticker symbol">
       <button id="btnAdd" class="btn" type="button">Add</button>
     </div>
     <div id="msg" class="msg" role="status" aria-live="polite"></div>
+    <div id="status" class="status" role="status"></div>
     <div class="grid head" aria-hidden="true">
       <div>Symbol</div><div class="num">Price</div><div class="num">Chg%</div><div class="num">ADV$</div><div class="num">ADR%</div><div></div>
     </div>
@@ -133,7 +140,9 @@ input::placeholder{color:var(--text-dim)}
     <div class="sec">
       <h3>Data Source</h3>
       <input id="proxyUrl" type="text" inputmode="url" placeholder="https://your-worker.workers.dev" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Worker URL">
-      <p>Saved on this device. Prices connect in Phase 2; until then they show "-".</p>
+      <button id="btnTest" class="btn" type="button">Test connection</button>
+      <p id="proxyStatus" role="status"></p>
+      <p>Prices come from Tiingo (free plan, IEX feed) through your Worker and refresh about every 10 minutes during the session. The URL is saved on this device.</p>
     </div>
     <div class="sec">
       <h3>About</h3>
@@ -144,7 +153,7 @@ input::placeholder{color:var(--text-dim)}
 
 <script>
 const $ = id => document.getElementById(id);
-var VERSION = 'v1.0';
+var VERSION = 'v2.0';
 var LS_LIST = 'wm-watchlist';
 var LS_PROXY = 'wm-proxy-url';
 var TICKER_RE = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
@@ -179,6 +188,7 @@ function addTickers(raw){
   tickers = tickers.concat(added);
   if (added.length) saveList();
   render();
+  if (added.length) refresh();
   var notes = [];
   if (bad.length) notes.push('Not a valid ticker: ' + bad.join(', ') + '.');
   if (dup.length) notes.push('Already in the list: ' + dup.join(', ') + '.');
@@ -212,10 +222,14 @@ function render(){
     var s = document.createElement('div');
     s.className = 'sym'; s.textContent = sym;
     r.appendChild(s);
-    r.appendChild(cell('Price', '-'));
-    r.appendChild(cell('Chg%', '-'));
-    r.appendChild(cell('ADV$', '-'));
-    r.appendChild(cell('ADR%', '-'));
+    var q = quotes[sym], st = stats[sym];
+    var chg = (q && q.price != null && q.prev) ? (q.price / q.prev - 1) * 100 : null;
+    r.appendChild(cell('Price', q && q.price != null ? fmtPrice(q.price) : '-'));
+    var c2 = cell('Chg%', chg === null ? '-' : fmtPct(chg));
+    if (chg) c2.classList.add(chg > 0 ? 'up' : 'down');
+    r.appendChild(c2);
+    r.appendChild(cell('ADV$', st && st.adv != null ? fmtUsd(st.adv) : '-'));
+    r.appendChild(cell('ADR%', st && st.adr != null ? st.adr.toFixed(2) + '%' : '-'));
     var b = document.createElement('button');
     b.className = 'del'; b.type = 'button';
     b.setAttribute('aria-label', 'Remove ' + sym);
@@ -234,7 +248,9 @@ function closeSettings(){ $('settings').classList.remove('open'); }
 function init(){
   $('ver').textContent = VERSION;
   $('proxyUrl').value = lsGet(LS_PROXY) || '';
-  $('proxyUrl').addEventListener('change', function(){ lsSet(LS_PROXY, $('proxyUrl').value.trim()); });
+  $('proxyUrl').addEventListener('change', onProxyChange);
+  $('btnTest').addEventListener('click', testProxy);
+  $('btnRefresh').addEventListener('click', manualRefresh);
   $('btnAdd').addEventListener('click', function(){ addTickers($('tickerInput').value); });
   $('tickerInput').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); addTickers($('tickerInput').value); } });
   $('btnSettings').addEventListener('click', openSettings);
@@ -242,6 +258,153 @@ function init(){
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeSettings(); });
   loadList();
   render();
+  refresh();
+  schedule();
+}
+
+/* ---------- data layer (Phase 2) ---------- */
+var POLL_OPEN_MS = 10 * 60 * 1000;     // regular session: every 10 minutes
+var POLL_CLOSED_MS = 30 * 60 * 1000;   // outside the session: every 30 minutes
+var FOREGROUND_MIN_MS = 2 * 60 * 1000; // returning to the app: refresh only if data is older than this
+var MANUAL_MIN_MS = 15 * 1000;
+var SNAP_CHUNK = 25, BARS_CHUNK = 20, MAX_PAR = 8;
+var LS_DAILY = 'wm-daily-cache';       // cache only: daily stats are always recomputed from bars
+var quotes = {}, stats = {};
+var lastOk = 0, lastManual = 0, busy = false, again = false, timer = null;
+
+function proxyBase(){ return ($('proxyUrl').value || '').trim().replace(/\/+$/, ''); }
+function setStatus(t){ $('status').textContent = t || ''; }
+function timeStr(){ return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+
+function nyNow(){
+  var p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date()).forEach(function(x){ p[x.type] = x.value; });
+  return { date: p.year + '-' + p.month + '-' + p.day, mins: (+p.hour) * 60 + (+p.minute), wd: p.weekday };
+}
+// Simple clock: Mon-Fri 9:30-16:00 New York. Holidays and early closes arrive with the market calendar (Phase 7).
+function isMarketOpen(){ var n = nyNow(); return n.wd !== 'Sat' && n.wd !== 'Sun' && n.mins >= 570 && n.mins < 960; }
+
+function chunk(a, n){ var r = []; for (var i = 0; i < a.length; i += n) r.push(a.slice(i, i + n)); return r; }
+async function pool(items, n, fn){
+  var i = 0, ws = [];
+  async function w(){ while (i < items.length){ var k = i++; await fn(items[k]); } }
+  for (var j = 0; j < Math.min(n, items.length); j++) ws.push(w());
+  await Promise.all(ws);
+}
+function friendly(code, status){
+  if (code === 'rate_limited') return 'Tiingo request limit reached. It will retry later.';
+  if (code === 'upstream_auth') return 'Tiingo rejected the token. Check the Worker secret.';
+  if (code === 'server_not_configured') return 'The Worker has no TIINGO_TOKEN secret yet.';
+  if (code === 'forbidden_origin') return 'The Worker refuses this site. Check its allowed origins.';
+  return 'Data service error (' + status + ').';
+}
+async function api(path){
+  var base = proxyBase();
+  if (!base) throw new Error('no-url');
+  var ctl = new AbortController(), t = setTimeout(function(){ ctl.abort(); }, 15000);
+  try {
+    var res = await fetch(base + path, { signal: ctl.signal, cache: 'no-store' });
+    var body = null;
+    try { body = await res.json(); } catch(e){}
+    if (!res.ok) throw new Error(friendly(body && body.error, res.status));
+    return body;
+  } catch(e){
+    if (e.name === 'AbortError') throw new Error('The data service did not answer in time.');
+    if (e instanceof TypeError) throw new Error('Cannot reach the Worker. Check the URL in Settings.');
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+function fmtPrice(n){ return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 4 : 2 }); }
+function fmtPct(n){ return (n > 0 ? '+' : '') + n.toFixed(2) + '%'; }
+function fmtUsd(n){
+  var a = Math.abs(n);
+  if (a >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
+  if (a >= 1e6) return '$' + (n / 1e6).toFixed(1) + 'M';
+  if (a >= 1e3) return '$' + (n / 1e3).toFixed(0) + 'K';
+  return '$' + n.toFixed(0);
+}
+
+// ADV$ = average of close x volume, ADR% = average of (high-low)/low x 100, over the last 20 daily bars.
+function calcStats(bars){
+  var last = bars.slice(-20), adv = 0, adr = 0, n = 0;
+  last.forEach(function(b){
+    if (b && b.l > 0 && b.c > 0 && b.v >= 0){ adv += b.c * b.v; adr += (b.h - b.l) / b.l * 100; n++; }
+  });
+  return n ? { adv: adv / n, adr: adr / n } : null;
+}
+function loadDailyCache(){
+  try { var o = JSON.parse(lsGet(LS_DAILY) || 'null'); if (o && o.ny === nyNow().date && o.d) return o.d; } catch(e){}
+  return {};
+}
+
+async function fetchQuotes(syms){
+  await pool(chunk(syms, SNAP_CHUNK), MAX_PAR, async function(c){
+    var data = await api('/snapshots?symbols=' + encodeURIComponent(c.join(',')));
+    c.forEach(function(s){
+      var d = data && data[s];
+      if (d && d.latestTrade) quotes[s] = { price: d.latestTrade.p, prev: d.prevDailyBar ? d.prevDailyBar.c : null };
+    });
+  });
+}
+async function fetchStats(syms){
+  var cached = loadDailyCache(), need = [];
+  syms.forEach(function(s){ if (cached[s]) stats[s] = cached[s]; else need.push(s); });
+  if (!need.length) return;
+  var start = new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10);
+  try {
+    await pool(chunk(need, BARS_CHUNK), MAX_PAR, async function(c){
+      var data = await api('/bars?symbols=' + encodeURIComponent(c.join(',')) + '&timeframe=1Day&limit=60&start=' + start);
+      c.forEach(function(s){
+        var b = data && data.bars && data.bars[s], r = b && calcStats(b);
+        if (r){ stats[s] = r; cached[s] = r; }
+      });
+    });
+  } finally { lsSet(LS_DAILY, JSON.stringify({ ny: nyNow().date, d: cached })); }
+}
+
+async function refresh(){
+  if (!tickers.length){ setStatus(''); return; }
+  if (!proxyBase()){ setStatus('Not connected. Add your Worker URL in Settings to see prices.'); return; }
+  if (busy){ again = true; return; }
+  busy = true; setStatus('Updating...');
+  var err = '';
+  try { await fetchQuotes(tickers.slice()); } catch(e){ err = e.message; }
+  try { await fetchStats(tickers.slice()); } catch(e){ err = err || e.message; }
+  busy = false;
+  if (!err) lastOk = Date.now();
+  render();
+  setStatus(err ? err + ' Showing the last values.' : 'Updated ' + timeStr() + (isMarketOpen() ? '' : ' - market closed'));
+  if (again){ again = false; refresh(); }
+}
+function manualRefresh(){
+  if (Date.now() - lastManual < MANUAL_MIN_MS){ setStatus('Just updated. Try again in a few seconds.'); return; }
+  lastManual = Date.now();
+  refresh();
+}
+function schedule(){
+  clearTimeout(timer);
+  timer = setTimeout(function(){ if (!document.hidden) refresh(); schedule(); }, isMarketOpen() ? POLL_OPEN_MS : POLL_CLOSED_MS);
+}
+function onForeground(){ if (!document.hidden && Date.now() - lastOk > FOREGROUND_MIN_MS) refresh(); }
+document.addEventListener('visibilitychange', onForeground);
+window.addEventListener('pageshow', function(e){ if (e.persisted) onForeground(); });  // back/forward cache restore only
+
+function onProxyChange(){
+  lsSet(LS_PROXY, proxyBase());
+  quotes = {}; stats = {};
+  render();
+  refresh();
+  schedule();
+}
+async function testProxy(){
+  var el = $('proxyStatus');
+  el.textContent = 'Testing...';
+  try {
+    var h = await api('/health');
+    el.textContent = h && h.ok ? (h.tokenSet ? 'Connected. The Worker and its Tiingo token are in place.' : 'The Worker answers, but the TIINGO_TOKEN secret is missing.') : 'Unexpected answer from the Worker.';
+  } catch(e){ el.textContent = e.message === 'no-url' ? 'Enter your Worker URL first.' : e.message; }
 }
 init();
 </script>
