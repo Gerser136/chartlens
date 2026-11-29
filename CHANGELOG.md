@@ -1,5 +1,14 @@
 # ChartLens changelog
 
+## v3.0 - Phase 3: charts
+- Added: tap a watchlist row to open a full-screen chart (Lightweight Charts 5.3.0, self-hosted, `attributionLogo:false`). 1D and 5M buttons; OHLC bars in one green by default, candlesticks option in Settings > Chart (saved as `wm-chart-style`). Volume pane (green when close >= open, red otherwise) with a light grey `avg50` line. Editable moving averages in the Ind menu (EMA or SMA, any period 1-400, up to 8; defaults EMA 4/8/21 + SMA 50; global, saved as `wm-chart-mas`).
+- Zoom: daily opens on about 40 bars plus 7 empty bar-spaces; zooming out or scrolling stops 10 bar-spaces beyond the first or last bar. 5M opens on a rolling one-day window. A round arrow appears after scrolling back and returns to the latest bar without changing the zoom. The zoom width carries over when you use Prev/Next. Rotating the phone rebuilds the chart from cached bars with the default zoom.
+- 5M: pre-market and after-hours bars are dimmed with a faint tint, with dashed lines at the open (9:30) and the close (16:00), times shown in New York.
+- Phantom candle fix: a live price may only update today's bar, using the New York date; ticks on weekends, before 9:30 ET and after 16:00 ET are ignored.
+- Deploy: upload `index.html` and `CHANGELOG.md` to GitHub (the library file is already there). The Worker does not change.
+- Check: tap AAPL on your phone; try 1D/5M, Ind (add an EMA 13), scroll back and tap the arrow, rotate the phone, Prev/Next.
+- Notes: with the free Tiingo plan, 5M volume is IEX only (partial); today's daily volume bar stays empty until the end-of-day data arrives. Each chart opened costs 1 Tiingo request (cached 6 h for daily, 2 min for 5M); the free plan allows 50 per hour.
+
 ## v2.0 - Phase 2: prices through the proxy (Tiingo)
 - Changed: data provider is Tiingo (free plan, IEX feed) because Alpaca does not accept Canadian residents. The Worker is `tiingo-proxy-worker.js` (routes /health, /snapshots, /bars, /asset; Alpaca-style answers so later phases need no page change).
 - Added: columns Price, Chg% (latest trade vs previous close), ADV$ and ADR% (20 daily bars). Refresh every 10 min during the NY session, every 30 min otherwise, and when the app returns to the foreground (only if data is older than 2 min). Manual refresh button (15 s guard). Settings: Test connection. Friendly errors; last values stay on screen.
