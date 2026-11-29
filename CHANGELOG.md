@@ -1,5 +1,15 @@
 # ChartLens changelog
 
+## v5.0 - Phase 5: drawing tools
+- Added: a Draw button on the chart (trend line, box, horizontal line, Measure %). Pick a tool, drag on the chart (one tap for the horizontal line). While a tool is active or a drawing is selected, the chart gestures are paused (a layer covers the chart) until you tap Done or Cancel. Tap a drawing to select it: drag its handles to move an end, drag the shape to move it all, Delete to remove it. "Delete all drawings here" asks first.
+- Storage: each point is (bar time, bars beyond that bar, price), saved per ticker and timeframe (AAPL|1D, AAPL|1H...). A point in the empty space right of the last bar keeps the last bar's time plus an offset, so drawings keep their place when new bars arrive.
+- Sync: `chart-drawings.json` in your repository, written with "dirty keys": only the tickers/timeframes edited on this device overwrite the remote file, every other key comes from the remote. On a 409 conflict the page reads again, re-applies its dirty keys and retries once. Sync runs when a chart opens, about 1.5 s after an edit, and when the chart closes. Without GitHub, drawings stay on the device and sync later.
+- Measure %: shows only the percent change between its two points, is never saved or synced, can be moved while the chart is open, and disappears when the chart closes or the ticker/timeframe changes.
+- Changed: the chart toolbar has two rows (navigation and title above; 1D/1H/4H, Draw, Ind below) so it fits an iPhone in portrait.
+- Deploy: upload `index.html` and `CHANGELOG.md`. `chart-drawings.json` is created by the app at the first sync (it needs the GitHub token from Phase 4).
+- Check: draw a trend line on AAPL 1D, wait two seconds, open the page on the other device and the same chart.
+- Notes: the repository is public, so anyone can read `chart-drawings.json`. If two devices edit the same ticker and timeframe at the same time, the last one to sync wins for that key.
+
 ## v4.0 - Phase 4: saved lists and GitHub sync
 - Added: Settings > GitHub (owner/repo, branch, fine-grained token, Test GitHub) and Settings > Start page (Main page / a chosen list / Last page I was on). A "Lists" button on the watchlist opens the saved lists: Save as new, Update, Load, Delete (always asks first). Lists live in `watchlists.json` in your repository (tickers only, never prices or other derived numbers). The title shows the loaded list and "(modified)" after an edit.
 - Sync: reads use `cache:'no-store'` and a timestamp query; writes send the file's sha; on a 409 conflict the page reads again, applies the same change to the newest file and retries once. The token stays in this browser only and travels only in the Authorization header.

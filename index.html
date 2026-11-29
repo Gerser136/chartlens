@@ -80,7 +80,10 @@ input::placeholder{color:var(--text-dim)}
 .ov{position:fixed;inset:0;z-index:15;background:var(--bg);display:none;flex-direction:column;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .ov.open{display:flex}
-.ov-top{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.ov-head{border-bottom:1px solid var(--line)}
+.ov-top{display:flex;align-items:center;gap:6px;padding:8px 10px}
+.ov-tools{display:flex;align-items:center;gap:6px;padding:0 10px 8px}
+.ov-tools .gap{flex:1}
 .ov-title{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ov-title .px{color:var(--text-dim);font-weight:400;margin-left:8px}
 .ov-title .up{color:var(--green);margin-left:8px} .ov-title .down{color:var(--red);margin-left:8px}
@@ -88,10 +91,10 @@ input::placeholder{color:var(--text-dim)}
 .tbtn.on{border-color:var(--amber);color:var(--amber)}
 .tbtn.small{min-width:30px;height:30px;padding:0 8px}
 .tbtn.wide{width:100%;margin-top:8px}
-.ov-chart{flex:1;min-height:0;position:relative}
-.chmsg{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--text-dim);pointer-events:none}
-.latest{position:absolute;right:64px;bottom:26%;z-index:3;width:38px;height:38px;border-radius:19px;background:var(--panel);border:1px solid var(--amber);color:var(--amber);font-size:18px}
-.menu{position:absolute;top:6px;right:10px;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;width:250px;max-height:80%;overflow-y:auto}
+.ov-chart{flex:1;min-height:0;position:relative;isolation:isolate}
+.chmsg{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--text-dim);pointer-events:none}
+.latest{position:absolute;right:64px;bottom:26%;z-index:7;width:38px;height:38px;border-radius:19px;background:var(--panel);border:1px solid var(--amber);color:var(--amber);font-size:18px}
+.menu{position:absolute;top:6px;right:10px;z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;width:250px;max-height:80%;overflow-y:auto}
 .mrow{display:flex;align-items:center;gap:8px;padding:4px 0}
 .mrow span:nth-child(2){flex:1}
 .sw{width:14px;height:4px;border-radius:2px;display:inline-block}
@@ -104,6 +107,11 @@ input::placeholder{color:var(--text-dim)}
 .lrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lrow .nm small{color:var(--text-dim);margin-left:6px}
 .sec input+input,.sec input+button{margin-top:8px}
+
+.dlayer{position:absolute;inset:0;z-index:6;touch-action:none;cursor:crosshair}
+.dbar{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--amber);border-radius:10px;padding:6px 10px;max-width:96%;font-size:12px;white-space:nowrap}
+.dbar span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.chnote{position:absolute;left:8px;bottom:6px;z-index:3;font-size:11px;color:var(--text-dim);pointer-events:none}
 
 /* settings panel */
 .panel{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;display:none;
@@ -132,7 +140,9 @@ input::placeholder{color:var(--text-dim)}
 }
 /* phone landscape: height-based (landscape phones are wider than 640px) */
 @media (max-height:500px){
-  .ov-top{padding:4px 10px}
+  .ov-head{display:flex;align-items:center}
+  .ov-top{flex:1;min-width:0;padding:4px 6px 4px 10px}
+  .ov-tools{padding:4px 10px 4px 0}
   .tbtn{height:30px}
   .top{padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
   .icon{width:32px;height:32px}
@@ -165,18 +175,35 @@ input::placeholder{color:var(--text-dim)}
 </main>
 
 <div id="chartOv" class="ov" role="dialog" aria-modal="true" aria-label="Chart">
-  <div class="ov-top">
-    <button id="chPrev" class="tbtn" type="button" aria-label="Previous ticker">&#8249;</button>
-    <button id="chNext" class="tbtn" type="button" aria-label="Next ticker">&#8250;</button>
-    <div class="ov-title"><span id="chSym"></span><span id="chPx" class="px"></span><span id="chChg"></span></div>
-    <button class="tbtn on" type="button" data-tf="1D">1D</button>
-    <button class="tbtn" type="button" data-tf="1H">1H</button>
-    <button class="tbtn" type="button" data-tf="4H">4H</button>
-    <button id="chInd" class="tbtn" type="button">Ind</button>
-    <button id="chClose" class="tbtn" type="button" aria-label="Close chart">&#10005;</button>
+  <div class="ov-head">
+    <div class="ov-top">
+      <button id="chPrev" class="tbtn" type="button" aria-label="Previous ticker">&#8249;</button>
+      <button id="chNext" class="tbtn" type="button" aria-label="Next ticker">&#8250;</button>
+      <div class="ov-title"><span id="chSym"></span><span id="chPx" class="px"></span><span id="chChg"></span></div>
+      <button id="chClose" class="tbtn" type="button" aria-label="Close chart">&#10005;</button>
+    </div>
+    <div class="ov-tools">
+      <button class="tbtn on" type="button" data-tf="1D">1D</button>
+      <button class="tbtn" type="button" data-tf="1H">1H</button>
+      <button class="tbtn" type="button" data-tf="4H">4H</button>
+      <span class="gap"></span>
+      <button id="chDraw" class="tbtn" type="button">Draw</button>
+      <button id="chInd" class="tbtn" type="button">Ind</button>
+    </div>
   </div>
   <div id="chBox" class="ov-chart">
     <div id="chMsg" class="chmsg" role="status"></div>
+    <div id="drawLayer" class="dlayer" hidden></div>
+    <div id="drawBar" class="dbar" hidden><span id="drawHint"></span><button id="drawDel" class="tbtn small" type="button">Delete</button><button id="drawDone" class="tbtn small" type="button">Done</button></div>
+    <div id="chNote" class="chnote" role="status"></div>
+    <div id="drawMenu" class="menu" hidden>
+      <button class="tbtn wide" type="button" data-tool="line">Trend line</button>
+      <button class="tbtn wide" type="button" data-tool="box">Box</button>
+      <button class="tbtn wide" type="button" data-tool="hline">Horizontal line</button>
+      <button class="tbtn wide" type="button" data-tool="measure">Measure %</button>
+      <button id="drawClear" class="tbtn wide" type="button">Delete all drawings here</button>
+      <p class="dim" style="font-size:12px;margin:8px 0 0">Pick a tool, then drag on the chart. Tap a drawing to edit it. Measure % is temporary.</p>
+    </div>
     <button id="chLatest" class="latest" type="button" aria-label="Jump to latest bar" hidden>&#187;</button>
     <div id="indMenu" class="menu" hidden>
       <div id="maList"></div>
@@ -248,7 +275,7 @@ input::placeholder{color:var(--text-dim)}
 <script src="lightweight-charts.standalone.production.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-var VERSION = 'v4.0';
+var VERSION = 'v5.0';
 var LS_LIST = 'wm-watchlist';
 var LS_PROXY = 'wm-proxy-url';
 var TICKER_RE = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
@@ -352,11 +379,12 @@ function init(){
   $('btnRefresh').addEventListener('click', manualRefresh);
   initChart();
   initLists();
+  initDraw();
   $('btnAdd').addEventListener('click', function(){ addTickers($('tickerInput').value); });
   $('tickerInput').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); addTickers($('tickerInput').value); } });
   $('btnSettings').addEventListener('click', openSettings);
   $('btnClose').addEventListener('click', closeSettings);
-  document.addEventListener('keydown', function(e){ if (e.key !== 'Escape') return; if ($('settings').classList.contains('open')) closeSettings(); else if ($('listsPanel').classList.contains('open')) closeLists(); else if ($('chartOv').classList.contains('open')) closeChart(); });
+  document.addEventListener('keydown', function(e){ if (e.key !== 'Escape') return; if ($('settings').classList.contains('open')) closeSettings(); else if ($('listsPanel').classList.contains('open')) closeLists(); else if ($('chartOv').classList.contains('open')){ if (!cancelDraw()) closeChart(); } });
   loadList();
   render();
   startPageThenRefresh();
@@ -743,6 +771,8 @@ function buildChart(bars, keepRange){
   fillSeries();
   if (chartTf === '5M'){ main.attachPrimitive(makePrimitive(chart)); vol.attachPrimitive(makePrimitive(chart)); }
   chart.timeScale().subscribeVisibleLogicalRangeChange(function(r){ onRange(chart, r); });
+  main.attachPrimitive(makeDrawPrimitive(chart, main));
+  chart.subscribeClick(function(pm){ onChartClick(chart, pm); });
   var r;
   if (prev){ r = prev; }
   else {
@@ -756,10 +786,12 @@ function buildChart(bars, keepRange){
     r = { from: n - 1 + rightSpaces() - w, to: n - 1 + rightSpaces() };
   }
   setRange(r);
+  syncDrawUI();
 }
 
 async function showChart(){
   destroyChart();
+  drawReset();
   setTitle();
   var sym = chartSym, tf = chartTf, my = ++chartBusy, bars;
   chartMsg('Loading...'); $('chLatest').hidden = true;
@@ -781,10 +813,11 @@ function openChart(sym){
   chartSym = sym; chartTf = '1D'; view = {};
   $('chartOv').classList.add('open'); document.body.style.overflow = 'hidden';
   syncTf(); showChart();
+  syncDrawings();
 }
 function closeChart(){
-  chartBusy++; destroyChart(); view = {};
-  $('indMenu').hidden = true; $('chartOv').classList.remove('open'); document.body.style.overflow = '';
+  chartBusy++; destroyChart(); view = {}; drawReset(); flushDrawSync();
+  $('indMenu').hidden = true; $('drawMenu').hidden = true; $('chartOv').classList.remove('open'); document.body.style.overflow = '';
 }
 function stepChart(d){
   var i = tickers.indexOf(chartSym), len = tickers.length;
@@ -838,8 +871,8 @@ function initChart(){
   $('chPrev').addEventListener('click', function(){ stepChart(-1); });
   $('chNext').addEventListener('click', function(){ stepChart(1); });
   $('chLatest').addEventListener('click', jumpLatest);
-  $('chInd').addEventListener('click', function(){ renderMenu(); $('indMenu').hidden = !$('indMenu').hidden; });
-  $('chBox').addEventListener('pointerdown', function(e){ if (!e.target.closest('#indMenu') && !e.target.closest('#chInd')) $('indMenu').hidden = true; });
+  $('chInd').addEventListener('click', function(){ renderMenu(); $('drawMenu').hidden = true; $('indMenu').hidden = !$('indMenu').hidden; });
+  $('chBox').addEventListener('pointerdown', function(e){ if (!e.target.closest('#indMenu') && !e.target.closest('#chInd')) $('indMenu').hidden = true; if (!e.target.closest('#drawMenu') && !e.target.closest('#chDraw')) $('drawMenu').hidden = true; });
   $('maAdd').addEventListener('click', addMa);
   $('maPeriod').addEventListener('keydown', function(e){ if (e.key === 'Enter') addMa(); });
   $('maReset').addEventListener('click', function(){ saveMas(DEFAULT_MAS.slice()); $('maMsg').textContent = ''; applyMas(); });
@@ -1056,6 +1089,274 @@ function initLists(){
   $('newListName').addEventListener('keydown', function(e){ if (e.key === 'Enter') doSaveNew(); });
   $('btnUpdateList').addEventListener('click', doUpdate);
   refreshStartOptions(); updateListLabel();
+}
+
+/* ---------- drawing tools (Phase 5) ---------- */
+var LS_DRAW = 'wm-drawings', LS_DRAWDIRTY = 'wm-drawings-dirty', DRAW_FILE = 'chart-drawings.json';
+var TOOL_NAMES = { line: 'a trend line', box: 'a box', hline: 'a horizontal line', measure: 'a measure' };
+var drawings = loadDrawings(), dirtyKeys = loadDirty();
+var drawTool = null, drawSel = null, measure = null, drawStart = null, dragState = null, syncTimer = null, syncing = false;
+
+function cleanList(a){
+  if (!Array.isArray(a)) return [];
+  return a.filter(function(d){
+    return d && typeof d.id === 'string' && (d.type === 'line' || d.type === 'box' || d.type === 'hline') && Array.isArray(d.pts) &&
+      d.pts.length === (d.type === 'hline' ? 1 : 2) && d.pts.every(function(q){ return q && (typeof q.t === 'string' || typeof q.t === 'number') && isFinite(q.o) && isFinite(q.p); });
+  });
+}
+function loadDrawings(){
+  var out = {};
+  try { var o = JSON.parse(lsGet(LS_DRAW) || 'null'); if (o && typeof o === 'object') Object.keys(o).forEach(function(k){ out[k] = cleanList(o[k]); }); } catch(e){}
+  return out;
+}
+function loadDirty(){ try { var o = JSON.parse(lsGet(LS_DRAWDIRTY) || 'null'); if (o && typeof o === 'object') return o; } catch(e){} return {}; }
+function saveDrawings(){ lsSet(LS_DRAW, JSON.stringify(drawings)); lsSet(LS_DRAWDIRTY, JSON.stringify(dirtyKeys)); }
+function dKey(){ return cur ? cur.sym + '|' + cur.tf : ''; }
+function curDrawings(){ var k = dKey(); return k && has(drawings, k) ? drawings[k] : []; }
+function newId(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function touch(k){ dirtyKeys[k] = 1; saveDrawings(); scheduleSync(); }
+function repaintDraw(){ if (cur && cur.drawReq) cur.drawReq(); }
+
+// A point is (bar time, bars beyond that bar, price). Beyond the last bar the time is the last bar's and the offset counts empty bar-spaces,
+// so a drawing keeps its place when new bars arrive and can sit in the empty space on the right.
+function barIdx(t){
+  var b = cur.bars, lo = 0, hi = b.length - 1, r = -1;
+  while (lo <= hi){ var m = (lo + hi) >> 1; if (b[m].time <= t){ r = m; lo = m + 1; } else hi = m - 1; }
+  return r < 0 ? 0 : r;
+}
+function ptIdx(pt){ return barIdx(pt.t) + (pt.o || 0); }
+function ptXY(pt){
+  var x = cur.chart.timeScale().logicalToCoordinate(ptIdx(pt)), y = cur.main.priceToCoordinate(pt.p);
+  return x === null || y === null ? null : { x: x, y: y };
+}
+function mkPt(idx, price){
+  var b = cur.bars, n = b.length, c = Math.max(0, Math.min(n - 1, idx));
+  return { t: b[c].time, o: idx - c, p: Math.round(price * 1e4) / 1e4 };
+}
+function paneH(){ try { return cur.chart.panes()[0].getHeight(); } catch(e){ return $('chBox').clientHeight * 0.78; } }
+function layerXY(e){
+  var r = $('drawLayer').getBoundingClientRect();
+  return { x: Math.max(0, Math.min(cur.chart.timeScale().width(), e.clientX - r.left)), y: Math.max(0, Math.min(paneH(), e.clientY - r.top)) };
+}
+function fromXY(x, y){
+  var L = cur.chart.timeScale().coordinateToLogical(x), p = cur.main.coordinateToPrice(y);
+  return L === null || p === null ? null : mkPt(Math.round(L), p);
+}
+function measureLabel(d){ var a = d.pts[0].p, b = d.pts[1].p; return a ? fmtPct((b / a - 1) * 100) : ''; }   // the percent change, nothing else
+
+function distSeg(px, py, a, b){
+  var dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / l)) : 0;
+  return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
+}
+function ptsXY(d){ var P = d.pts.map(ptXY); return P.some(function(q){ return !q; }) ? null : P; }
+function hitHandle(d, x, y){ var P = ptsXY(d); if (!P) return -1; for (var i = 0; i < P.length; i++) if (Math.hypot(x - P[i].x, y - P[i].y) <= 22) return i; return -1; }
+function hitBody(d, x, y){
+  var P = ptsXY(d); if (!P) return false;
+  if (d.type === 'hline') return Math.abs(y - P[0].y) <= 14;
+  if (d.type === 'box'){
+    var x0 = Math.min(P[0].x, P[1].x), x1 = Math.max(P[0].x, P[1].x), y0 = Math.min(P[0].y, P[1].y), y1 = Math.max(P[0].y, P[1].y);
+    return x >= x0 - 10 && x <= x1 + 10 && y >= y0 - 10 && y <= y1 + 10;
+  }
+  return distSeg(x, y, P[0], P[1]) <= 14;
+}
+function allDrawings(){ var l = curDrawings().slice(); if (measure) l.push(measure); return l; }
+function hitAny(x, y){ var l = allDrawings(); for (var i = l.length - 1; i >= 0; i--) if (hitHandle(l[i], x, y) >= 0 || hitBody(l[i], x, y)) return l[i]; return null; }
+function selDrawing(){
+  if (!drawSel) return null;
+  if (drawSel === 'measure') return measure;
+  var l = curDrawings(); for (var i = 0; i < l.length; i++) if (l[i].id === drawSel) return l[i];
+  return null;
+}
+
+function syncDrawUI(){
+  var sel = selDrawing();
+  if (drawSel && !sel) drawSel = null;
+  var active = !!(cur && (drawTool || sel));
+  $('drawLayer').hidden = !active; $('drawBar').hidden = !active;
+  $('drawHint').textContent = drawTool ? (drawTool === 'hline' ? 'Tap on the chart to place the line' : 'Drag on the chart to draw ' + TOOL_NAMES[drawTool]) : (sel ? 'Drag the handles or the shape' : '');
+  $('drawDel').hidden = !!drawTool; $('drawDone').textContent = drawTool ? 'Cancel' : 'Done';
+  $('chDraw').classList.toggle('on', !!drawTool);
+  repaintDraw();
+}
+function drawReset(){ drawTool = null; drawSel = null; measure = null; drawStart = null; dragState = null; if (cur) cur.live = null; syncDrawUI(); }
+function cancelDraw(){
+  if (drawTool){ drawTool = null; drawStart = null; if (cur) cur.live = null; syncDrawUI(); return true; }
+  if (drawSel){ drawSel = null; syncDrawUI(); return true; }
+  return false;
+}
+function onChartClick(chart, pm){
+  if (!cur || cur.chart !== chart || drawTool || !pm || !pm.point) return;
+  var h = hitAny(pm.point.x, pm.point.y);
+  if (h){ drawSel = h.id; syncDrawUI(); }
+}
+
+function layerDown(e){
+  if (!cur) return;
+  e.preventDefault();
+  var q = layerXY(e);
+  try { $('drawLayer').setPointerCapture(e.pointerId); } catch(x){}
+  if (drawTool){ drawStart = { q: q, pt: fromXY(q.x, q.y), moved: false }; return; }
+  var d = selDrawing(), hi;
+  if (!d || !(hitHandle(d, q.x, q.y) >= 0 || hitBody(d, q.x, q.y))){
+    var h = hitAny(q.x, q.y);
+    drawSel = h ? h.id : null; d = h; syncDrawUI();
+    if (!d) return;
+  }
+  hi = d.type === 'hline' ? -1 : hitHandle(d, q.x, q.y);
+  var ts = cur.chart.timeScale();
+  dragState = { d: d, mode: hi >= 0 ? 'handle' : 'move', i: hi, moved: false, L0: ts.coordinateToLogical(q.x), P0: cur.main.coordinateToPrice(q.y),
+                pts0: JSON.parse(JSON.stringify(d.pts)), idx0: d.pts.map(ptIdx) };
+}
+function layerMove(e){
+  if (!cur) return;
+  var q = layerXY(e);
+  if (drawStart){
+    if (Math.hypot(q.x - drawStart.q.x, q.y - drawStart.q.y) > 6) drawStart.moved = true;
+    if (drawStart.moved && drawTool !== 'hline'){
+      var p2 = fromXY(q.x, q.y);
+      if (p2 && drawStart.pt) cur.live = { id: 'live', type: drawTool === 'measure' ? 'measure' : drawTool, pts: [drawStart.pt, p2] };
+      repaintDraw();
+    }
+    return;
+  }
+  if (!dragState) return;
+  var ds = dragState, d = ds.d;
+  if (ds.mode === 'handle'){
+    var np = fromXY(q.x, q.y); if (!np) return;
+    d.pts[ds.i] = np; ds.moved = true;
+  } else {
+    var L = cur.chart.timeScale().coordinateToLogical(q.x), P = cur.main.coordinateToPrice(q.y);
+    if (L === null || P === null || ds.L0 === null || ds.P0 === null) return;
+    var di = d.type === 'hline' ? 0 : Math.round(L - ds.L0), dp = P - ds.P0;
+    d.pts = ds.pts0.map(function(pt, i){ var m = mkPt(ds.idx0[i] + di, pt.p + dp); return m; });
+    ds.moved = true;
+  }
+  repaintDraw();
+}
+function layerUp(e){
+  if (!cur) return;
+  var q = layerXY(e);
+  if (drawStart){
+    var st = drawStart, tool = drawTool, p2 = fromXY(q.x, q.y), d;
+    drawStart = null; cur.live = null;
+    if (tool === 'hline'){
+      if (st.pt){ d = { id: newId(), type: 'hline', pts: [st.pt] }; commitDrawing(d); drawTool = null; drawSel = d.id; }
+    } else if (st.moved && st.pt && p2 && (ptIdx(st.pt) !== ptIdx(p2) || st.pt.p !== p2.p)){
+      if (tool === 'measure'){ measure = { id: 'measure', type: 'measure', pts: [st.pt, p2] }; drawTool = null; drawSel = 'measure'; }
+      else { d = { id: newId(), type: tool, pts: [st.pt, p2] }; commitDrawing(d); drawTool = null; drawSel = d.id; }
+    }
+    syncDrawUI();
+    return;
+  }
+  if (dragState){
+    var ds = dragState; dragState = null;
+    if (ds.moved && ds.d.id !== 'measure') touch(dKey());
+    repaintDraw();
+  }
+}
+function commitDrawing(d){ var k = dKey(), l = (has(drawings, k) ? drawings[k] : []).slice(); l.push(d); drawings[k] = l; touch(k); }
+function deleteSelected(){
+  var d = selDrawing(); if (!d) return;
+  if (d.id === 'measure') measure = null;
+  else { var k = dKey(); drawings[k] = curDrawings().filter(function(x){ return x.id !== d.id; }); touch(k); }
+  drawSel = null; syncDrawUI();
+}
+function deleteAllHere(){
+  var k = dKey(); if (!k || !curDrawings().length) return;
+  if (!confirm('Delete all drawings on ' + cur.sym + ' (' + cur.tf + ')? This also removes them from GitHub.')) return;
+  drawings[k] = []; touch(k); drawSel = null; syncDrawUI();
+}
+
+function makeDrawPrimitive(chart, series){
+  var pv = { zOrder: function(){ return 'top'; }, renderer: function(){ return { draw: function(target){
+    target.useBitmapCoordinateSpace(function(s){ paintDrawings(s, chart); });
+  } }; } };
+  return { attached: function(p){ if (cur && cur.chart === chart) cur.drawReq = p.requestUpdate; }, detached: function(){}, paneViews: function(){ return [pv]; }, updateAllViews: function(){} };
+}
+function paintDrawings(s, chart){
+  if (!cur || cur.chart !== chart) return;
+  var ctx = s.context, hr = s.horizontalPixelRatio, vr = s.verticalPixelRatio, W = s.bitmapSize.width;
+  var list = allDrawings(); if (cur.live) list.push(cur.live);
+  list.forEach(function(d){
+    var P = ptsXY(d); if (!P) return;
+    var sel = d.id === drawSel, isM = d.type === 'measure', col = isM ? '#4fc3f7' : '#ffb000';
+    ctx.save(); ctx.lineWidth = (sel ? 2.2 : 1.4) * hr; ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineCap = 'round';
+    ctx.font = (12 * hr) + 'px ui-monospace,Menlo,monospace';
+    if (d.type === 'hline'){
+      var y = P[0].y * vr;
+      ctx.setLineDash([7 * hr, 4 * hr]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.textAlign = 'right'; ctx.fillText(fmtPrice(d.pts[0].p), W - 6 * hr, y - 5 * vr);
+    } else if (d.type === 'box'){
+      var x0 = Math.min(P[0].x, P[1].x) * hr, x1 = Math.max(P[0].x, P[1].x) * hr, y0 = Math.min(P[0].y, P[1].y) * vr, y1 = Math.max(P[0].y, P[1].y) * vr;
+      ctx.fillStyle = 'rgba(255,176,0,0.12)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    } else {
+      ctx.beginPath(); ctx.moveTo(P[0].x * hr, P[0].y * vr); ctx.lineTo(P[1].x * hr, P[1].y * vr); ctx.stroke();
+      if (isM){
+        var txt = measureLabel(d), neg = d.pts[1].p < d.pts[0].p, tw = ctx.measureText(txt).width + 12 * hr, ex = P[1].x * hr, ey = P[1].y * vr + (P[1].y <= P[0].y ? -20 : 8) * vr;
+        ctx.fillStyle = 'rgba(11,11,10,0.92)'; ctx.fillRect(ex - tw / 2, ey, tw, 18 * vr);
+        ctx.strokeRect(ex - tw / 2, ey, tw, 18 * vr);
+        ctx.fillStyle = neg ? RED : GREEN; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, ex, ey + 9.5 * vr);
+      }
+    }
+    if (sel && d.type !== 'hline'){
+      P.forEach(function(q){ ctx.beginPath(); ctx.arc(q.x * hr, q.y * vr, 6 * hr, 0, 6.2832); ctx.fillStyle = '#0b0b0a'; ctx.fill(); ctx.strokeStyle = '#ece8df'; ctx.lineWidth = 2 * hr; ctx.stroke(); });
+    }
+    ctx.restore();
+  });
+}
+
+// Sync with chart-drawings.json using "dirty keys": only the keys edited on this device are written over the newest remote file,
+// every other key comes from the remote. On a 409 conflict: read again, apply the dirty keys again, retry once.
+async function ghGetFile(path){
+  try { var f = await ghApi('/contents/' + path); return { data: JSON.parse(fromB64(f.content)), sha: f.sha }; }
+  catch(e){ if (e.status === 404) return { data: null, sha: null }; throw e; }
+}
+function ghPutFile(path, data, sha, msg){
+  var body = { message: msg, content: toB64(JSON.stringify(data, null, 2) + '\n'), branch: ghCfg().branch };
+  if (sha) body.sha = sha;
+  return ghApi('/contents/' + path, { method: 'PUT', body: JSON.stringify(body) });
+}
+function scheduleSync(){ clearTimeout(syncTimer); syncTimer = setTimeout(syncDrawings, 1500); }
+function flushDrawSync(){ clearTimeout(syncTimer); if (Object.keys(dirtyKeys).length) syncDrawings(); }
+function drawNote(t){ var el = $('chNote'); if (el) el.textContent = t || ''; }
+async function syncDrawings(){
+  if (!ghCfg() || syncing) return;
+  syncing = true;
+  try {
+    var f = await ghGetFile(DRAW_FILE), remote = (f.data && f.data.drawings && typeof f.data.drawings === 'object') ? f.data.drawings : {};
+    var dirty = Object.keys(dirtyKeys);
+    function apply(rem){ dirty.forEach(function(k){ if (drawings[k] && drawings[k].length) rem[k] = drawings[k]; else delete rem[k]; }); return rem; }
+    if (dirty.length){
+      var next = apply(JSON.parse(JSON.stringify(remote)));
+      try { await ghPutFile(DRAW_FILE, { drawings: next }, f.sha, 'Update drawings'); }
+      catch(e){
+        if (e.status !== 409 && e.status !== 422) throw e;
+        var f2 = await ghGetFile(DRAW_FILE);
+        next = apply(JSON.parse(JSON.stringify((f2.data && f2.data.drawings) || {})));
+        await ghPutFile(DRAW_FILE, { drawings: next }, f2.sha, 'Update drawings');
+      }
+      dirty.forEach(function(k){ delete dirtyKeys[k]; });
+      remote = next;
+    }
+    Object.keys(remote).forEach(function(k){ if (!dirtyKeys[k]) drawings[k] = cleanList(remote[k]); });
+    Object.keys(drawings).forEach(function(k){ if (!dirtyKeys[k] && !has(remote, k)) delete drawings[k]; });
+    saveDrawings(); drawNote('');
+    if (cur) syncDrawUI();
+  } catch(e){ drawNote('Drawings: ' + e.message); }
+  syncing = false;
+}
+
+function initDraw(){
+  var lay = $('drawLayer');
+  lay.addEventListener('pointerdown', layerDown); lay.addEventListener('pointermove', layerMove);
+  lay.addEventListener('pointerup', layerUp); lay.addEventListener('pointercancel', layerUp);
+  $('chDraw').addEventListener('click', function(){ $('indMenu').hidden = true; $('drawMenu').hidden = !$('drawMenu').hidden; });
+  document.querySelectorAll('[data-tool]').forEach(function(b){
+    b.addEventListener('click', function(){ if (!cur) return; drawTool = b.getAttribute('data-tool'); drawSel = null; $('drawMenu').hidden = true; syncDrawUI(); });
+  });
+  $('drawDel').addEventListener('click', deleteSelected);
+  $('drawDone').addEventListener('click', cancelDraw);
+  $('drawClear').addEventListener('click', function(){ $('drawMenu').hidden = true; deleteAllHere(); });
 }
 init();
 </script>
