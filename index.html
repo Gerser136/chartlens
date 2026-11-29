@@ -164,7 +164,8 @@ input::placeholder{color:var(--text-dim)}
     <button id="chNext" class="tbtn" type="button" aria-label="Next ticker">&#8250;</button>
     <div class="ov-title"><span id="chSym"></span><span id="chPx" class="px"></span><span id="chChg"></span></div>
     <button class="tbtn on" type="button" data-tf="1D">1D</button>
-    <button class="tbtn" type="button" data-tf="5M">5M</button>
+    <button class="tbtn" type="button" data-tf="1H">1H</button>
+    <button class="tbtn" type="button" data-tf="4H">4H</button>
     <button id="chInd" class="tbtn" type="button">Ind</button>
     <button id="chClose" class="tbtn" type="button" aria-label="Close chart">&#10005;</button>
   </div>
@@ -212,7 +213,7 @@ input::placeholder{color:var(--text-dim)}
 <script src="lightweight-charts.standalone.production.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-var VERSION = 'v3.0';
+var VERSION = 'v3.1';
 var LS_LIST = 'wm-watchlist';
 var LS_PROXY = 'wm-proxy-url';
 var TICKER_RE = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
@@ -528,11 +529,11 @@ function volAvg(bars, n){
   return out;
 }
 
-async function fetchBars(sym, tf){
+async function fetchSeries(sym, tf){
   var key = sym + '|' + tf, hit = barCache[key], daily = tf === '1D';
-  if (hit && Date.now() - hit.at < (daily ? 6 * 3600e3 : 2 * 60e3)) return hit.bars;
-  var start = new Date(Date.now() - (daily ? 400 : 7) * 864e5).toISOString().slice(0, 10);
-  var d = await api('/bars?symbols=' + encodeURIComponent(sym) + '&timeframe=' + (daily ? '1Day' : '5Min') + '&limit=' + (daily ? 400 : 2500) + '&start=' + start);
+  if (hit && Date.now() - hit.at < (daily ? 6 * 3600e3 : 9 * 60e3)) return hit.bars;
+  var start = new Date(Date.now() - (daily ? 400 : 75) * 864e5).toISOString().slice(0, 10);
+  var d = await api('/bars?symbols=' + encodeURIComponent(sym) + '&timeframe=' + (daily ? '1Day' : '5Min') + '&limit=' + (daily ? 400 : 10000) + '&start=' + start);
   if (d && d.errors && d.errors[sym]) throw new Error(friendly(d.errors[sym], 502));
   var seen = {}, bars = [];
   ((d && d.bars && d.bars[sym]) || []).forEach(function(b){
@@ -546,6 +547,25 @@ async function fetchBars(sym, tf){
   bars.sort(function(a, b){ return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
   barCache[key] = { at: Date.now(), bars: bars };
   return bars;
+}
+
+// 1H and 4H bars are built from the 5-minute bars, regular session only, buckets aligned on the 9:30 ET open
+// (1H: 9:30, 10:30 ... 15:30 with a last 30-minute bar; 4H: 9:30-13:30 and 13:30-16:00).
+function aggregate(raw, span){
+  var out = [], b0 = null;
+  raw.forEach(function(b){
+    if (b.ext) return;
+    var start = 570 + Math.floor((b.nm - 570) / span) * span, key = b.nd + '|' + start;
+    if (!b0 || b0.key !== key){
+      b0 = { key: key, time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume, nd: b.nd, nm: start, ext: false };
+      out.push(b0);
+    } else { b0.high = Math.max(b0.high, b.high); b0.low = Math.min(b0.low, b.low); b0.close = b.close; b0.volume += b.volume; }
+  });
+  return out;
+}
+async function fetchBars(sym, tf){
+  if (tf === '1H' || tf === '4H') return aggregate(await fetchSeries(sym, '5M'), tf === '1H' ? 60 : 240);
+  return fetchSeries(sym, tf);
 }
 
 // A live tick may only touch today's bar: New York date, Mon-Fri, regular session (no weekend, pre-9:30 or after-hours tick).
@@ -659,7 +679,7 @@ function buildChart(bars, keepRange){
   if (!L){ chartMsg('The chart library did not load. Check that lightweight-charts.standalone.production.js is next to index.html.'); return; }
   var prev = keepRange && cur && cur.chart ? cur.chart.timeScale().getVisibleLogicalRange() : null;
   destroyChart();
-  var intraday = chartTf === '5M', candles = chartStyle() === 'candles', n = bars.length;
+  var intraday = chartTf !== '1D', candles = chartStyle() === 'candles', n = bars.length;
   var ts = { borderVisible: false, timeVisible: intraday, secondsVisible: false };
   if (intraday) ts.tickMarkFormatter = tickFmt;
   var chart = L.createChart($('chBox'), {
@@ -684,14 +704,14 @@ function buildChart(bars, keepRange){
     cur.mas.push({ t: m.t, p: m.p, s: s });
   });
   fillSeries();
-  if (intraday){ main.attachPrimitive(makePrimitive(chart)); vol.attachPrimitive(makePrimitive(chart)); }
+  if (chartTf === '5M'){ main.attachPrimitive(makePrimitive(chart)); vol.attachPrimitive(makePrimitive(chart)); }
   chart.timeScale().subscribeVisibleLogicalRangeChange(function(r){ onRange(chart, r); });
   var r;
   if (prev){ r = prev; }
   else {
     var w = view[chartTf];
     if (!w){
-      if (intraday){ var f = n - 1; while (f > 0 && bars[f - 1].nd === bars[n - 1].nd) f--; w = (n - 1 - f) + rightSpaces() + 2; }
+      if (chartTf === '5M'){ var f = n - 1; while (f > 0 && bars[f - 1].nd === bars[n - 1].nd) f--; w = (n - 1 - f) + rightSpaces() + 2; }
       else w = 47;   // about 40 bars plus 7 empty bar-spaces
     }
     w = Math.min(w, n + 20);
@@ -746,8 +766,10 @@ function chartAfterRefresh(){
   setTitle();
   if (cur.tf === '1D'){ if (liveTick(cur.sym)) refreshData(); }
   else {
-    var sym = cur.sym; delete barCache[sym + '|5M'];
-    fetchBars(sym, '5M').then(function(b){ if (cur && cur.tf === '5M' && cur.sym === sym && b.length){ cur.bars = b; refreshData(); } }).catch(function(){});
+    var sym = cur.sym, tf = cur.tf;
+    fetchBars(sym, tf).then(function(b){
+      if (cur && cur.tf === tf && cur.sym === sym && b.length && (b.length !== cur.bars.length || b[b.length - 1].close !== cur.bars[cur.bars.length - 1].close)){ cur.bars = b; refreshData(); }
+    }).catch(function(){});
   }
 }
 

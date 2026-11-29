@@ -1,5 +1,13 @@
 # ChartLens changelog
 
+## v3.1 - 1H and 4H replace 5M
+- Changed: the chart toolbar is now 1D, 1H, 4H (the 5M button is gone). 1H and 4H bars are built from the 5-minute data, regular session only, aligned on the 9:30 ET open: 1H bars start at 9:30, 10:30 ... 15:30 (the last one lasts 30 minutes); 4H bars are 9:30-13:30 and 13:30-16:00. Volume is the sum of the 5-minute volumes (IEX only, so partial, on the free Tiingo plan).
+- Data: one request for about 75 days of 5-minute bars feeds both 1H and 4H (cached 9 minutes in the page). Switching between 1H and 4H costs no extra request. The Worker does not change.
+- Zoom: 1H and 4H open on about 40 bars plus 7 empty bar-spaces; the zoom is remembered per timeframe while the chart stays open.
+- Deploy: upload `index.html` and `CHANGELOG.md`.
+- Check: open a chart, tap 1H then 4H; 1H shows 7 bars per day, 4H shows 2.
+- Note: the 5-minute code (extended-hours tint and dashed open/close lines) is still in the file but has no button; it can come back with one line.
+
 ## v3.0 - Phase 3: charts
 - Added: tap a watchlist row to open a full-screen chart (Lightweight Charts 5.3.0, self-hosted, `attributionLogo:false`). 1D and 5M buttons; OHLC bars in one green by default, candlesticks option in Settings > Chart (saved as `wm-chart-style`). Volume pane (green when close >= open, red otherwise) with a light grey `avg50` line. Editable moving averages in the Ind menu (EMA or SMA, any period 1-400, up to 8; defaults EMA 4/8/21 + SMA 50; global, saved as `wm-chart-mas`).
 - Zoom: daily opens on about 40 bars plus 7 empty bar-spaces; zooming out or scrolling stops 10 bar-spaces beyond the first or last bar. 5M opens on a rolling one-day window. A round arrow appears after scrolling back and returns to the latest bar without changing the zoom. The zoom width carries over when you use Prev/Next. Rotating the phone rebuilds the chart from cached bars with the default zoom.
