@@ -99,6 +99,12 @@ input::placeholder{color:var(--text-dim)}
 .mform select{width:76px;padding:6px}
 .mform input{padding:6px 8px}
 
+.card-h h2 .dim{font-weight:400}
+.lrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.lrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrow .nm small{color:var(--text-dim);margin-left:6px}
+.sec input+input,.sec input+button{margin-top:8px}
+
 /* settings panel */
 .panel{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;display:none;
   padding:calc(12px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom))}
@@ -143,7 +149,7 @@ input::placeholder{color:var(--text-dim)}
 
 <main>
   <section class="card" aria-labelledby="wlTitle">
-    <div class="card-h"><h2 id="wlTitle">Current Watchlist</h2><div class="tools"><span id="count" class="dim"></span><button id="btnRefresh" class="icon" type="button" aria-label="Refresh prices">&#8635;</button></div></div>
+    <div class="card-h"><h2 id="wlTitle">Current Watchlist<span id="curList" class="dim"></span></h2><div class="tools"><button id="btnLists" class="tbtn" type="button">Lists</button><span id="count" class="dim"></span><button id="btnRefresh" class="icon" type="button" aria-label="Refresh prices">&#8635;</button></div></div>
     <div class="add">
       <input id="tickerInput" type="text" placeholder="Add ticker (e.g. AAPL, MSFT)" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Ticker symbol">
       <button id="btnAdd" class="btn" type="button">Add</button>
@@ -185,6 +191,21 @@ input::placeholder{color:var(--text-dim)}
   </div>
 </div>
 
+<div id="listsPanel" class="panel" role="dialog" aria-modal="true" aria-labelledby="listsTitle">
+  <div class="panel-in">
+    <div class="panel-h"><h2 id="listsTitle">Saved lists</h2><button id="listsClose" class="icon" type="button" aria-label="Close lists">&#10005;</button></div>
+    <div id="ghNeeded" class="sec" hidden><p>Set up GitHub in Settings (repository, branch and token) to save and load lists.</p></div>
+    <div class="sec"><h3>Your lists</h3><div id="listRows"></div></div>
+    <div class="sec">
+      <h3>Save the current watchlist</h3>
+      <input id="newListName" type="text" placeholder="List name" maxlength="40" autocomplete="off" aria-label="List name">
+      <button id="btnSaveNew" class="btn" type="button">Save as new</button>
+      <button id="btnUpdateList" class="tbtn wide" type="button" hidden></button>
+    </div>
+    <div id="listMsg" class="msg" role="status"></div>
+  </div>
+</div>
+
 <div id="settings" class="panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="panel-in">
     <div class="panel-h">
@@ -197,6 +218,20 @@ input::placeholder{color:var(--text-dim)}
       <button id="btnTest" class="btn" type="button">Test connection</button>
       <p id="proxyStatus" role="status"></p>
       <p>Prices come from Tiingo (free plan, IEX feed) through your Worker and refresh about every 10 minutes during the session. The URL is saved on this device.</p>
+    </div>
+    <div class="sec">
+      <h3>GitHub (saved lists)</h3>
+      <input id="ghRepo" type="text" placeholder="owner/repo" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Repository">
+      <input id="ghBranch" type="text" placeholder="main" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Branch">
+      <input id="ghToken" type="password" placeholder="Fine-grained token" autocapitalize="off" autocomplete="off" aria-label="GitHub token">
+      <button id="btnGhTest" class="btn" type="button">Test GitHub</button>
+      <p id="ghStatus" role="status"></p>
+      <p>The token stays on this device. Lists are saved in watchlists.json in your repository. That repository is public, so anyone can read your tickers.</p>
+    </div>
+    <div class="sec">
+      <h3>Start page</h3>
+      <select id="startPage" aria-label="Start page"></select>
+      <p>Main page keeps the list as it is on this device. A chosen list is loaded from GitHub at start-up and replaces unsaved changes. "Last page" reloads the last list you used, unless you changed it.</p>
     </div>
     <div class="sec">
       <h3>Chart</h3>
@@ -213,7 +248,7 @@ input::placeholder{color:var(--text-dim)}
 <script src="lightweight-charts.standalone.production.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-var VERSION = 'v3.1';
+var VERSION = 'v4.0';
 var LS_LIST = 'wm-watchlist';
 var LS_PROXY = 'wm-proxy-url';
 var TICKER_RE = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
@@ -302,6 +337,7 @@ function render(){
     rows.appendChild(r);
   });
   $('empty').style.display = tickers.length ? 'none' : 'block';
+  updateListLabel();
   $('count').textContent = tickers.length ? tickers.length + (tickers.length === 1 ? ' ticker' : ' tickers') : '';
 }
 
@@ -315,14 +351,15 @@ function init(){
   $('btnTest').addEventListener('click', testProxy);
   $('btnRefresh').addEventListener('click', manualRefresh);
   initChart();
+  initLists();
   $('btnAdd').addEventListener('click', function(){ addTickers($('tickerInput').value); });
   $('tickerInput').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); addTickers($('tickerInput').value); } });
   $('btnSettings').addEventListener('click', openSettings);
   $('btnClose').addEventListener('click', closeSettings);
-  document.addEventListener('keydown', function(e){ if (e.key !== 'Escape') return; if ($('settings').classList.contains('open')) closeSettings(); else if ($('chartOv').classList.contains('open')) closeChart(); });
+  document.addEventListener('keydown', function(e){ if (e.key !== 'Escape') return; if ($('settings').classList.contains('open')) closeSettings(); else if ($('listsPanel').classList.contains('open')) closeLists(); else if ($('chartOv').classList.contains('open')) closeChart(); });
   loadList();
   render();
-  refresh();
+  startPageThenRefresh();
   schedule();
 }
 
@@ -819,6 +856,206 @@ function initChart(){
       if (cur && $('chartOv').classList.contains('open')){ view = {}; buildChart(cur.bars, false); }
     }, 200);
   });
+}
+
+/* ---------- saved lists + GitHub sync (Phase 4) ---------- */
+var LS_GH = 'wm-github', LS_LISTS = 'wm-lists-cache', LS_CURLIST = 'wm-cur-list', LS_SNAP = 'wm-list-snap', LS_START = 'wm-start-page';
+var LISTS_FILE = 'watchlists.json';
+var curList = lsGet(LS_CURLIST) || null, listsBusy = false;
+
+function has(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
+function ghCfg(){
+  try {
+    var o = JSON.parse(lsGet(LS_GH) || 'null');
+    if (o && /^[\w.-]+\/[\w.-]+$/.test(o.repo || '') && o.token) return { repo: o.repo, branch: o.branch || 'main', token: o.token };
+  } catch(e){}
+  return null;
+}
+function saveGh(){ lsSet(LS_GH, JSON.stringify({ repo: $('ghRepo').value.trim(), branch: $('ghBranch').value.trim(), token: $('ghToken').value.trim() })); }
+function toB64(str){ var b = new TextEncoder().encode(str), s = ''; for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+function fromB64(b64){ var s = atob(b64.replace(/\s/g, '')), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new TextDecoder().decode(a); }
+function ghFriendly(status){
+  if (status === 401) return 'GitHub rejected the token. Create a new one and paste it in Settings.';
+  if (status === 403) return 'GitHub refused access (token permissions or rate limit).';
+  if (status === 404) return 'GitHub cannot find that repository or branch, or the token cannot see it.';
+  if (status === 409 || status === 422) return 'The file changed on GitHub while saving. Try again.';
+  return 'GitHub error (' + status + ').';
+}
+// GET always bypasses caches: cache:'no-store' plus a timestamp in the query.
+async function ghApi(sub, opts){
+  var c = ghCfg();
+  if (!c) throw new Error('Set up GitHub in Settings first.');
+  opts = opts || {};
+  var method = opts.method || 'GET', url = 'https://api.github.com/repos/' + c.repo + sub;
+  if (method === 'GET') url += (sub.indexOf('/contents/') === 0 ? '?ref=' + encodeURIComponent(c.branch) + '&t=' : '?t=') + Date.now();
+  var hdr = { 'Authorization': 'Bearer ' + c.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  if (opts.body) hdr['Content-Type'] = 'application/json';
+  var ctl = new AbortController(), t = setTimeout(function(){ ctl.abort(); }, 20000);
+  try {
+    var res = await fetch(url, { method: method, cache: 'no-store', signal: ctl.signal, headers: hdr, body: opts.body });
+    var body = null;
+    try { body = await res.json(); } catch(e){}
+    if (!res.ok){ var er = new Error(ghFriendly(res.status)); er.status = res.status; throw er; }
+    return body;
+  } catch(e){
+    if (e.status) throw e;
+    throw new Error(e.name === 'AbortError' ? 'GitHub did not answer in time.' : 'Cannot reach GitHub. Check your connection.');
+  } finally { clearTimeout(t); }
+}
+async function ghGetLists(){
+  try {
+    var f = await ghApi('/contents/' + LISTS_FILE), data = JSON.parse(fromB64(f.content));
+    if (!data || typeof data.lists !== 'object' || !data.lists) data = { lists: {} };
+    return { data: data, sha: f.sha };
+  } catch(e){
+    if (e.status === 404) return { data: { lists: {} }, sha: null };   // file not created yet
+    throw e;
+  }
+}
+function ghPutLists(data, sha, msg){
+  var body = { message: msg, content: toB64(JSON.stringify(data, null, 2) + '\n'), branch: ghCfg().branch };
+  if (sha) body.sha = sha;
+  return ghApi('/contents/' + LISTS_FILE, { method: 'PUT', body: JSON.stringify(body) });
+}
+// Read, change, write with the file's sha. On a conflict (409): read again, apply the same change to the newest file, retry once.
+async function mutateLists(mutator, msg){
+  var f = await ghGetLists(), next = mutator(JSON.parse(JSON.stringify(f.data)));
+  try { await ghPutLists(next, f.sha, msg); }
+  catch(e){
+    if (e.status !== 409 && e.status !== 422) throw e;
+    var f2 = await ghGetLists();
+    next = mutator(JSON.parse(JSON.stringify(f2.data)));
+    await ghPutLists(next, f2.sha, msg);
+  }
+  cacheLists(next);
+  return next;
+}
+function cacheLists(d){ lsSet(LS_LISTS, JSON.stringify({ lists: d.lists })); }
+function getCachedLists(){ try { var o = JSON.parse(lsGet(LS_LISTS) || 'null'); if (o && o.lists) return o; } catch(e){} return { lists: {} }; }
+function dirty(){ return !!curList && JSON.stringify(tickers) !== lsGet(LS_SNAP); }
+function updateListLabel(){ var el = $('curList'); if (el) el.textContent = curList ? ' - ' + curList + (dirty() ? ' (modified)' : '') : ''; }
+function listMsg(t, ok){ var m = $('listMsg'); m.textContent = t || ''; m.className = 'msg' + (ok ? ' ok' : ''); }
+
+function setWorking(name, arr){
+  tickers = arr.filter(function(s){ return typeof s === 'string' && TICKER_RE.test(s); });
+  saveList();
+  curList = name; lsSet(LS_CURLIST, name || ''); lsSet(LS_SNAP, JSON.stringify(tickers));
+  render(); refresh();
+}
+async function loadSaved(name){
+  var f = await ghGetLists();
+  cacheLists(f.data); refreshStartOptions();
+  if (!has(f.data.lists, name) || !Array.isArray(f.data.lists[name])) throw new Error('The list "' + name + '" no longer exists on GitHub.');
+  setWorking(name, f.data.lists[name].slice());
+}
+async function listOp(label, fn){
+  if (listsBusy) return;
+  listsBusy = true; listMsg(label, true);
+  try { await fn(); } catch(e){ listMsg(e.message); }
+  listsBusy = false; renderLists(); updateListLabel(); refreshStartOptions();
+}
+async function doLoad(name){
+  if ((curList ? dirty() : tickers.length > 0) && !confirm('Replace the current watchlist with "' + name + '"? Unsaved changes will be lost.')) return;
+  await listOp('Loading...', async function(){ await loadSaved(name); listMsg('Loaded "' + name + '".', true); });
+}
+async function doDelete(name){
+  if (!confirm('Delete the list "' + name + '"? This removes it from GitHub.')) return;
+  await listOp('Deleting...', async function(){
+    await mutateLists(function(d){ delete d.lists[name]; return d; }, 'Delete list ' + name);
+    if (curList === name){ curList = null; lsSet(LS_CURLIST, ''); lsSet(LS_SNAP, ''); }
+    if (lsGet(LS_START) === 'list:' + name) lsSet(LS_START, 'main');
+    listMsg('Deleted "' + name + '".', true);
+  });
+}
+async function doSaveNew(){
+  var name = $('newListName').value.trim();
+  if (!ghCfg()){ listMsg('Set up GitHub in Settings first.'); return; }
+  if (!name || name.length > 40 || name === '__proto__'){ listMsg('Give the list a name (1 to 40 characters).'); return; }
+  if (!tickers.length){ listMsg('Add at least one ticker first.'); return; }
+  await listOp('Saving...', async function(){
+    var snap = tickers.slice();
+    await mutateLists(function(d){
+      if (has(d.lists, name)) throw new Error('A list named "' + name + '" already exists. Load it and use Update, or choose another name.');
+      d.lists[name] = snap; return d;
+    }, 'Add list ' + name);
+    curList = name; lsSet(LS_CURLIST, name); lsSet(LS_SNAP, JSON.stringify(snap));
+    $('newListName').value = ''; listMsg('Saved "' + name + '".', true);
+  });
+}
+async function doUpdate(){
+  var name = curList; if (!name) return;
+  await listOp('Updating...', async function(){
+    var snap = tickers.slice();
+    await mutateLists(function(d){ d.lists[name] = snap; return d; }, 'Update list ' + name);
+    lsSet(LS_SNAP, JSON.stringify(snap)); listMsg('Updated "' + name + '".', true);
+  });
+}
+
+function renderLists(){
+  var box = $('listRows'), lists = getCachedLists().lists, names = Object.keys(lists).sort(function(a, b){ return a.localeCompare(b); });
+  box.textContent = '';
+  if (!names.length){ var e = document.createElement('div'); e.className = 'dim'; e.textContent = 'No saved list yet.'; box.appendChild(e); }
+  names.forEach(function(name){
+    var row = document.createElement('div'); row.className = 'lrow'; row.setAttribute('data-list', name);
+    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = name;
+    var sm = document.createElement('small'); sm.textContent = Array.isArray(lists[name]) ? lists[name].length + ' tickers' : ''; nm.appendChild(sm);
+    var ld = document.createElement('button'); ld.type = 'button'; ld.className = 'tbtn'; ld.textContent = 'Load'; ld.addEventListener('click', function(){ doLoad(name); });
+    var dl = document.createElement('button'); dl.type = 'button'; dl.className = 'tbtn'; dl.textContent = 'Delete'; dl.setAttribute('aria-label', 'Delete ' + name); dl.addEventListener('click', function(){ doDelete(name); });
+    row.appendChild(nm); row.appendChild(ld); row.appendChild(dl); box.appendChild(row);
+  });
+  var up = $('btnUpdateList'); up.hidden = !(curList && has(lists, curList)); up.textContent = curList ? 'Update "' + curList + '"' : '';
+  $('ghNeeded').hidden = !!ghCfg();
+}
+function openLists(){
+  listMsg(''); renderLists(); $('listsPanel').classList.add('open');
+  if (ghCfg()) ghGetLists().then(function(f){ cacheLists(f.data); renderLists(); refreshStartOptions(); }).catch(function(e){ listMsg(e.message); });
+}
+function closeLists(){ $('listsPanel').classList.remove('open'); }
+
+function refreshStartOptions(){
+  var sel = $('startPage'), cur = lsGet(LS_START) || 'main', names = Object.keys(getCachedLists().lists).sort(function(a, b){ return a.localeCompare(b); });
+  sel.textContent = '';
+  var opts = [['main', 'Main page (this device)'], ['last', 'Last page I was on']].concat(names.map(function(n){ return ['list:' + n, 'List: ' + n]; }));
+  if (cur.indexOf('list:') === 0 && names.indexOf(cur.slice(5)) < 0) opts.push([cur, 'List: ' + cur.slice(5) + ' (not found)']);
+  opts.forEach(function(o){ var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
+  sel.value = cur;
+}
+async function testGh(){
+  var el = $('ghStatus'); saveGh();
+  if (!ghCfg()){ el.textContent = 'Enter owner/repo and a token first.'; return; }
+  el.textContent = 'Testing...';
+  try {
+    var r = await ghApi(''), f = await ghGetLists(), n = Object.keys(f.data.lists).length;
+    el.textContent = (r.permissions && r.permissions.push === false ? 'Connected, but this token cannot write. Give it "Contents: Read and write". ' : 'Connected to ' + r.full_name + '. ') +
+      (f.sha ? n + (n === 1 ? ' saved list found.' : ' saved lists found.') : 'watchlists.json will be created at the first save.');
+    cacheLists(f.data); refreshStartOptions(); renderLists();
+  } catch(e){ el.textContent = e.message; }
+}
+async function startPageThenRefresh(){
+  var sp = lsGet(LS_START) || 'main', name = null;
+  if (ghCfg()){
+    if (sp.indexOf('list:') === 0) name = sp.slice(5);
+    else if (sp === 'last' && curList && !dirty()) name = curList;
+  }
+  if (name){
+    setStatus('Loading the list ' + name + '...');
+    try { await loadSaved(name); return; }      // setWorking() refreshes the prices
+    catch(e){ showMsg(e.message + ' Showing the copy on this device.'); }
+  }
+  refresh();
+}
+function initLists(){
+  var c = null; try { c = JSON.parse(lsGet(LS_GH) || 'null'); } catch(e){}
+  if (c){ $('ghRepo').value = c.repo || ''; $('ghBranch').value = c.branch || ''; $('ghToken').value = c.token || ''; }
+  ['ghRepo', 'ghBranch', 'ghToken'].forEach(function(id){ $(id).addEventListener('change', saveGh); });
+  $('btnGhTest').addEventListener('click', testGh);
+  $('startPage').addEventListener('change', function(){ lsSet(LS_START, $('startPage').value); });
+  $('btnLists').addEventListener('click', openLists);
+  $('listsClose').addEventListener('click', closeLists);
+  $('btnSaveNew').addEventListener('click', doSaveNew);
+  $('newListName').addEventListener('keydown', function(e){ if (e.key === 'Enter') doSaveNew(); });
+  $('btnUpdateList').addEventListener('click', doUpdate);
+  refreshStartOptions(); updateListLabel();
 }
 init();
 </script>

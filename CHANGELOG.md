@@ -1,5 +1,12 @@
 # ChartLens changelog
 
+## v4.0 - Phase 4: saved lists and GitHub sync
+- Added: Settings > GitHub (owner/repo, branch, fine-grained token, Test GitHub) and Settings > Start page (Main page / a chosen list / Last page I was on). A "Lists" button on the watchlist opens the saved lists: Save as new, Update, Load, Delete (always asks first). Lists live in `watchlists.json` in your repository (tickers only, never prices or other derived numbers). The title shows the loaded list and "(modified)" after an edit.
+- Sync: reads use `cache:'no-store'` and a timestamp query; writes send the file's sha; on a 409 conflict the page reads again, applies the same change to the newest file and retries once. The token stays in this browser only and travels only in the Authorization header.
+- Deploy: upload `index.html` and `CHANGELOG.md`. Then create a fine-grained token (this repository only, Contents: Read and write) and paste owner/repo, branch and token in Settings on each device.
+- Check: save a list on the computer, open the page on the phone, Settings > GitHub, then Lists > Load.
+- Notes: the repository is public, so anyone can read `watchlists.json`. `industry-lookup.json` is not created yet; it arrives with the industry features. Chart style and the worker URL are not synced (they stay per device).
+
 ## v3.1 - 1H and 4H replace 5M
 - Changed: the chart toolbar is now 1D, 1H, 4H (the 5M button is gone). 1H and 4H bars are built from the 5-minute data, regular session only, aligned on the 9:30 ET open: 1H bars start at 9:30, 10:30 ... 15:30 (the last one lasts 30 minutes); 4H bars are 9:30-13:30 and 13:30-16:00. Volume is the sum of the 5-minute volumes (IEX only, so partial, on the free Tiingo plan).
 - Data: one request for about 75 days of 5-minute bars feeds both 1H and 4H (cached 9 minutes in the page). Switching between 1H and 4H costs no extra request. The Worker does not change.
