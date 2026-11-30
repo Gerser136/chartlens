@@ -15,6 +15,22 @@
       "ARM",
       "DRAM",
       "SPY"
+    ],
+    "Indices": [
+      "AAPL",
+      "AAOI",
+      "INTC",
+      "IBKR",
+      "BE",
+      "ANT",
+      "SPCX",
+      "AMZN",
+      "SKHY",
+      "NVDA",
+      "HPE",
+      "ARM",
+      "DRAM",
+      "SPY"
     ]
   }
 }
