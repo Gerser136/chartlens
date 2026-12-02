@@ -111,7 +111,22 @@ input::placeholder{color:var(--text-dim)}
 .dlayer{position:absolute;inset:0;z-index:6;touch-action:none;cursor:crosshair}
 .dbar{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--amber);border-radius:10px;padding:6px 10px;max-width:96%;font-size:12px;white-space:nowrap}
 .dbar span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.chnote{position:absolute;left:8px;bottom:6px;z-index:3;font-size:11px;color:var(--text-dim);pointer-events:none}
+.chnote{position:absolute;left:8px;top:6px;z-index:3;max-width:calc(100% - 80px);font-size:11px;color:var(--text-dim);background:rgba(11,11,10,.85);padding:2px 6px;border-radius:6px;pointer-events:none}
+.chnote:empty{display:none}
+
+.er{margin-left:8px;font-size:12px;font-weight:400;color:var(--text-dim)}
+.er.soon{color:var(--amber)}
+.tbtn.tiny{min-width:0;height:26px;padding:0 6px;border-color:transparent;color:var(--text-dim);font-size:11px}
+.erbox{position:absolute;z-index:8;width:220px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.5}
+.erbox .h{color:var(--amber);font-weight:700}
+.erbox .up,.erpanel .up{color:var(--green)} .erbox .down,.erpanel .down{color:var(--red)} .erbox .dim{color:var(--text-dim)}
+.erpanel{position:absolute;z-index:9;left:50%;top:10px;transform:translateX(-50%);width:min(96%,460px);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:11px}
+.erpanel .eh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;font-weight:700;color:var(--amber)}
+.erpanel .erow{display:grid;grid-template-columns:1.7fr .8fr 1fr 1fr 1fr 1fr 1fr;gap:4px;padding:4px 0;border-bottom:1px solid var(--line)}
+.erpanel .erow>*{min-width:0;white-space:nowrap;text-align:right}
+.erpanel .erow>:first-child{text-align:left}
+.erpanel .erow.hd{color:var(--text-dim)}
+.erpanel p{margin:6px 0 0;color:var(--text-dim)}
 
 /* settings panel */
 .panel{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;display:none;
@@ -179,13 +194,14 @@ input::placeholder{color:var(--text-dim)}
     <div class="ov-top">
       <button id="chPrev" class="tbtn" type="button" aria-label="Previous ticker">&#8249;</button>
       <button id="chNext" class="tbtn" type="button" aria-label="Next ticker">&#8250;</button>
-      <div class="ov-title"><span id="chSym"></span><span id="chPx" class="px"></span><span id="chChg"></span></div>
+      <div class="ov-title"><span id="chSym"></span><span id="chPx" class="px"></span><span id="chChg"></span><span id="chEr" class="er" hidden></span></div>
       <button id="chClose" class="tbtn" type="button" aria-label="Close chart">&#10005;</button>
     </div>
     <div class="ov-tools">
       <button class="tbtn on" type="button" data-tf="1D">1D</button>
       <button class="tbtn" type="button" data-tf="1H">1H</button>
       <button class="tbtn" type="button" data-tf="4H">4H</button>
+      <button id="erMore" class="tbtn tiny" type="button" hidden>More</button>
       <span class="gap"></span>
       <button id="chDraw" class="tbtn" type="button">Draw</button>
       <button id="chInd" class="tbtn" type="button">Ind</button>
@@ -196,6 +212,8 @@ input::placeholder{color:var(--text-dim)}
     <div id="drawLayer" class="dlayer" hidden></div>
     <div id="drawBar" class="dbar" hidden><span id="drawHint"></span><button id="drawDel" class="tbtn small" type="button">Delete</button><button id="drawDone" class="tbtn small" type="button">Done</button></div>
     <div id="chNote" class="chnote" role="status"></div>
+    <div id="erBox" class="erbox" hidden></div>
+    <div id="erPanel" class="erpanel" hidden></div>
     <div id="drawMenu" class="menu" hidden>
       <button class="tbtn wide" type="button" data-tool="line">Trend line</button>
       <button class="tbtn wide" type="button" data-tool="box">Box</button>
@@ -275,7 +293,7 @@ input::placeholder{color:var(--text-dim)}
 <script src="lightweight-charts.standalone.production.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-var VERSION = 'v5.0';
+var VERSION = 'v6.0';
 var LS_LIST = 'wm-watchlist';
 var LS_PROXY = 'wm-proxy-url';
 var TICKER_RE = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
@@ -380,6 +398,7 @@ function init(){
   initChart();
   initLists();
   initDraw();
+  initEarn();
   $('btnAdd').addEventListener('click', function(){ addTickers($('tickerInput').value); });
   $('tickerInput').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); addTickers($('tickerInput').value); } });
   $('btnSettings').addEventListener('click', openSettings);
@@ -426,6 +445,10 @@ function friendly(code, status){
   if (code === 'upstream_auth') return 'Tiingo rejected the token. Check the Worker secret.';
   if (code === 'server_not_configured') return 'The Worker has no TIINGO_TOKEN secret yet.';
   if (code === 'forbidden_origin') return 'The Worker refuses this site. Check its allowed origins.';
+  if (code === 'not_found') return 'Update the Worker code (tiingo-proxy-worker.js) to see earnings.';
+  if (code === 'av_rate_limited') return 'The free earnings source reached its daily limit (25 requests). Try again tomorrow.';
+  if (code === 'av_key_missing') return 'Add the ALPHAVANTAGE_KEY secret to your Worker to see earnings.';
+  if (code === 'av_auth') return 'The earnings source rejected the key. Check ALPHAVANTAGE_KEY in the Worker.';
   return 'Data service error (' + status + ').';
 }
 async function api(path){
@@ -721,6 +744,7 @@ function clampRange(r){
 }
 function onRange(chart, r){
   if (!cur || cur.chart !== chart || !r) return;
+  hideEarnBox();
   if (sameRange(r, cur.lastSet)){ updateArrow(r); return; }
   var c = clampRange(r);
   if (c){ view[cur.tf] = c.to - c.from; setRange(c); return; }
@@ -772,6 +796,7 @@ function buildChart(bars, keepRange){
   if (chartTf === '5M'){ main.attachPrimitive(makePrimitive(chart)); vol.attachPrimitive(makePrimitive(chart)); }
   chart.timeScale().subscribeVisibleLogicalRangeChange(function(r){ onRange(chart, r); });
   main.attachPrimitive(makeDrawPrimitive(chart, main));
+  if (chartTf === '1D') main.attachPrimitive(makeEarnPrimitive(chart, main));
   chart.subscribeClick(function(pm){ onChartClick(chart, pm); });
   var r;
   if (prev){ r = prev; }
@@ -787,11 +812,13 @@ function buildChart(bars, keepRange){
   }
   setRange(r);
   syncDrawUI();
+  earnAttach();
 }
 
 async function showChart(){
   destroyChart();
   drawReset();
+  earnReset();
   setTitle();
   var sym = chartSym, tf = chartTf, my = ++chartBusy, bars;
   chartMsg('Loading...'); $('chLatest').hidden = true;
@@ -816,7 +843,7 @@ function openChart(sym){
   syncDrawings();
 }
 function closeChart(){
-  chartBusy++; destroyChart(); view = {}; drawReset(); flushDrawSync();
+  chartBusy++; destroyChart(); view = {}; drawReset(); earnReset(); flushDrawSync();
   $('indMenu').hidden = true; $('drawMenu').hidden = true; $('chartOv').classList.remove('open'); document.body.style.overflow = '';
 }
 function stepChart(d){
@@ -872,7 +899,7 @@ function initChart(){
   $('chNext').addEventListener('click', function(){ stepChart(1); });
   $('chLatest').addEventListener('click', jumpLatest);
   $('chInd').addEventListener('click', function(){ renderMenu(); $('drawMenu').hidden = true; $('indMenu').hidden = !$('indMenu').hidden; });
-  $('chBox').addEventListener('pointerdown', function(e){ if (!e.target.closest('#indMenu') && !e.target.closest('#chInd')) $('indMenu').hidden = true; if (!e.target.closest('#drawMenu') && !e.target.closest('#chDraw')) $('drawMenu').hidden = true; });
+  $('chBox').addEventListener('pointerdown', function(e){ if (!e.target.closest('#indMenu') && !e.target.closest('#chInd')) $('indMenu').hidden = true; if (!e.target.closest('#drawMenu') && !e.target.closest('#chDraw')) $('drawMenu').hidden = true; if (!e.target.closest('#erPanel') && !e.target.closest('#erMore')) $('erPanel').hidden = true; });
   $('maAdd').addEventListener('click', addMa);
   $('maPeriod').addEventListener('keydown', function(e){ if (e.key === 'Enter') addMa(); });
   $('maReset').addEventListener('click', function(){ saveMas(DEFAULT_MAS.slice()); $('maMsg').textContent = ''; applyMas(); });
@@ -1186,6 +1213,9 @@ function cancelDraw(){
 }
 function onChartClick(chart, pm){
   if (!cur || cur.chart !== chart || drawTool || !pm || !pm.point) return;
+  var em = hitEarn(pm.point.x, pm.point.y);
+  if (em){ showEarnBox(em); return; }
+  hideEarnBox();
   var h = hitAny(pm.point.x, pm.point.y);
   if (h){ drawSel = h.id; syncDrawUI(); }
 }
@@ -1358,6 +1388,154 @@ function initDraw(){
   $('drawDone').addEventListener('click', cancelDraw);
   $('drawClear').addEventListener('click', function(){ $('drawMenu').hidden = true; deleteAllHere(); });
 }
+
+/* ---------- earnings (Phase 6) ---------- */
+var LS_EARN = 'wm-earn-cache', EARN_TTL = 12 * 3600e3, earnMem = {}, earnInflight = {};
+function loadEarnCache(){ try { var o = JSON.parse(lsGet(LS_EARN) || 'null'); if (o && typeof o === 'object') return o; } catch(e){} return {}; }
+function normEarn(d){
+  var out = { reports: [], next: null };
+  if (d && Array.isArray(d.reports)) out.reports = d.reports.filter(function(r){ return r && /^\d{4}-\d{2}-\d{2}$/.test(r.date || ''); });
+  if (d && d.next && /^\d{4}-\d{2}-\d{2}$/.test(d.next.date || '')) out.next = d.next;
+  return out;
+}
+function getEarnings(sym){
+  var hit = earnMem[sym];
+  if (hit && Date.now() - hit.at < EARN_TTL) return Promise.resolve(hit.data);
+  var c = loadEarnCache();
+  if (has(c, sym) && c[sym] && Date.now() - c[sym].at < EARN_TTL){ earnMem[sym] = c[sym]; return Promise.resolve(c[sym].data); }
+  if (earnInflight[sym]) return earnInflight[sym];
+  earnInflight[sym] = api('/earnings-history?symbol=' + encodeURIComponent(sym)).then(function(raw){
+    var data = normEarn(raw), rec = { at: Date.now(), data: data }, cc = loadEarnCache();
+    earnMem[sym] = rec; cc[sym] = rec;
+    var ks = Object.keys(cc);
+    if (ks.length > 60) ks.sort(function(a, b){ return cc[a].at - cc[b].at; }).slice(0, ks.length - 60).forEach(function(k){ delete cc[k]; });
+    lsSet(LS_EARN, JSON.stringify(cc));
+    delete earnInflight[sym]; return data;
+  }, function(e){ delete earnInflight[sym]; throw e; });
+  return earnInflight[sym];
+}
+function fmtMD(s){ return MON[+s.slice(5, 7) - 1] + ' ' + (+s.slice(8, 10)); }
+function daysUntil(s){ var a = nyNow().date; return Math.round((Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 864e5); }
+function timeLbl(t){ return t === 'bmo' ? 'BMO' : t === 'amc' ? 'AMC' : ''; }
+
+function setEarnPill(d, errMsg){
+  var el = $('chEr'), n = d && d.next;
+  if (n){
+    el.textContent = 'ER ' + fmtMD(n.date) + (timeLbl(n.time) ? ' ' + timeLbl(n.time) : '');
+    var dd = daysUntil(n.date); el.className = 'er' + (dd >= 0 && dd <= 14 ? ' soon' : ''); el.hidden = false;
+  } else { el.hidden = true; el.textContent = ''; }
+  $('erMore').hidden = !(d && d.reports && d.reports.length);
+  if (errMsg && !$('chNote').textContent) $('chNote').textContent = 'Earnings: ' + errMsg;
+}
+function earnReset(){ if (cur) { cur.earn = null; cur.earnMarks = []; } setEarnPill(null); hideEarnBox(); $('erPanel').hidden = true; $('chNote').textContent = ''; }
+function hideEarnBox(){ var b = $('erBox'); if (b && !b.hidden) b.hidden = true; }
+function repaintEarn(){ if (cur && cur.earnReq) cur.earnReq(); }
+function earnAttach(){
+  hideEarnBox();
+  var sym = cur.sym, hit = earnMem[sym];
+  if (hit && Date.now() - hit.at < EARN_TTL){ cur.earn = hit.data; computeEarnMarks(); setEarnPill(hit.data); repaintEarn(); return; }
+  if (!proxyBase()) return;
+  getEarnings(sym).then(function(d){
+    if (!cur || cur.sym !== sym) return;
+    cur.earn = d; computeEarnMarks(); setEarnPill(d); repaintEarn();
+  }).catch(function(e){ if (cur && cur.sym === sym) setEarnPill(null, e.message); });
+}
+
+// The reaction candle: the next trading day when the report came after the close, the same day when it came before the open.
+// When the source does not say, the day with the bigger opening gap decides.
+function firstIdxOnOrAfter(b, date){
+  var lo = 0, hi = b.length - 1, r = -1;
+  while (lo <= hi){ var m = (lo + hi) >> 1; if (b[m].time >= date){ r = m; hi = m - 1; } else lo = m + 1; }
+  return r;
+}
+function inferTime(b, i){
+  if (i < 1 || i + 1 >= b.length) return 'bmo';
+  var g0 = Math.abs(b[i].open / b[i - 1].close - 1), g1 = Math.abs(b[i + 1].open / b[i].close - 1);
+  return g1 > g0 ? 'amc' : 'bmo';
+}
+function computeEarnMarks(){
+  cur.earnMarks = [];
+  if (!cur.earn || cur.tf !== '1D' || !cur.bars.length) return;
+  var b = cur.bars, first = b[0].time, last = b[b.length - 1].time;
+  cur.earn.reports.forEach(function(r, ri){
+    if (r.date < first || r.date > last) return;
+    var i = firstIdxOnOrAfter(b, r.date); if (i < 0) return;
+    var t = r.time || inferTime(b, i), idx = t === 'amc' ? i + 1 : i;
+    if (idx >= b.length) return;
+    cur.earnMarks.push({ idx: idx, rep: r, time: t, inferred: !r.time, ri: ri });
+  });
+}
+function makeEarnPrimitive(chart, series){
+  var pv = { zOrder: function(){ return 'bottom'; }, renderer: function(){ return { draw: function(target){
+    target.useBitmapCoordinateSpace(function(s){
+      if (!cur || cur.chart !== chart || !cur.earnMarks || !cur.earnMarks.length) return;
+      var ts = chart.timeScale(), ctx = s.context, hr = s.horizontalPixelRatio, vr = s.verticalPixelRatio, H = s.bitmapSize.height;
+      cur.earnMarks.forEach(function(m){
+        var x = ts.logicalToCoordinate(m.idx), y = series.priceToCoordinate(cur.bars[m.idx].low);
+        if (x === null || y === null) return;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(236,232,223,0.28)'; ctx.lineWidth = Math.max(1, Math.round(hr)); ctx.setLineDash([2 * hr, 4 * hr]);
+        ctx.beginPath(); ctx.moveTo(Math.round(x * hr), 0); ctx.lineTo(Math.round(x * hr), H); ctx.stroke();
+        ctx.setLineDash([]); ctx.fillStyle = 'rgba(200,200,200,0.85)';
+        ctx.beginPath(); ctx.moveTo(x * hr, (y + 6) * vr); ctx.lineTo((x - 5) * hr, (y + 15) * vr); ctx.lineTo((x + 5) * hr, (y + 15) * vr); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      });
+    });
+  } }; } };
+  return { attached: function(p){ if (cur && cur.chart === chart) cur.earnReq = p.requestUpdate; }, detached: function(){}, paneViews: function(){ return [pv]; }, updateAllViews: function(){} };
+}
+function earnMarkXY(m){
+  var x = cur.chart.timeScale().logicalToCoordinate(m.idx), y = cur.main.priceToCoordinate(cur.bars[m.idx].low);
+  return x === null || y === null ? null : { x: x, y: y + 11 };
+}
+function hitEarn(x, y){
+  if (!cur || !cur.earnMarks) return null;
+  var best = null, bd = 18;
+  cur.earnMarks.forEach(function(m){ var p = earnMarkXY(m); if (!p) return; var d = Math.hypot(x - p.x, y - p.y); if (d < bd){ bd = d; best = m; } });
+  return best;
+}
+function showEarnBox(m){
+  var r = m.rep, b = cur.bars, bar = b[m.idx], prev = b[m.idx - 1], box = $('erBox');
+  box.textContent = '';
+  function line(t, cls){ var d = document.createElement('div'); d.textContent = t; if (cls) d.className = cls; box.appendChild(d); }
+  line(fmtMD(r.date) + (timeLbl(m.time) ? ' ' + timeLbl(m.time) : '') + (m.inferred ? ' (time inferred)' : ''), 'h');
+  if (r.epsAct != null) line('EPS ' + r.epsAct.toFixed(2) + (r.epsEst != null ? ' vs ' + r.epsEst.toFixed(2) + ' est' : ''));
+  if (r.surprisePct != null) line('Surprise ' + fmtPct(r.surprisePct), r.surprisePct >= 0 ? 'up' : 'down');
+  line(r.revAct != null ? 'Revenue ' + fmtUsd(r.revAct) + (r.revEst != null ? ' vs ' + fmtUsd(r.revEst) + ' est' : '') : 'Revenue: not on the free data source', 'dim');
+  if (prev && prev.close > 0){
+    var o = (bar.open / prev.close - 1) * 100, c = (bar.close / prev.close - 1) * 100;
+    line('Reaction ' + fmtMD(bar.time) + ': open ' + fmtPct(o) + ', close ' + fmtPct(c) + ' vs prior close');
+  }
+  var p = earnMarkXY(m), W = $('chBox').clientWidth, Hh = paneH();
+  box.hidden = false;
+  var left = Math.max(6, Math.min(W - box.offsetWidth - 66, p.x - 110)), top = p.y + 10;
+  if (top + box.offsetHeight > Hh - 6) top = Math.max(6, p.y - box.offsetHeight - 24);
+  box.style.left = left + 'px'; box.style.top = top + 'px';
+}
+
+function pctChg(a, b){ return a == null || b == null || b === 0 ? null : (a - b) / Math.abs(b) * 100; }
+function showEarnMore(){
+  var d = cur && cur.earn; if (!d || !d.reports.length) return;
+  var p = $('erPanel'); p.textContent = '';
+  function el(tag, cls, txt, parent){ var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; (parent || p).appendChild(e); return e; }
+  var hd = el('div', 'eh'); el('span', '', cur.sym + ' - last reports', hd);
+  var x = el('button', 'tbtn small', 'x', hd); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function(){ p.hidden = true; });
+  var head = el('div', 'erow hd'); ['Date', 'Time', 'EPS', 'Est', 'Surp', 'QoQ', 'YoY'].forEach(function(t){ el('span', '', t, head); });
+  d.reports.slice(0, 6).forEach(function(r, k){
+    var row = el('div', 'erow'); row.setAttribute('data-date', r.date);
+    el('span', '', fmtMD(r.date) + " '" + r.date.slice(2, 4), row);
+    el('span', '', timeLbl(r.time) || '-', row);
+    el('span', '', r.epsAct != null ? r.epsAct.toFixed(2) : '-', row);
+    el('span', '', r.epsEst != null ? r.epsEst.toFixed(2) : '-', row);
+    function chg(v, col){ var s = el('span', v == null ? '' : (v >= 0 ? 'up' : 'down'), v == null ? '-' : fmtPct(v), row); s.setAttribute('data-col', col); }
+    chg(r.surprisePct, 'surp');
+    chg(pctChg(r.epsAct, d.reports[k + 1] ? d.reports[k + 1].epsAct : null), 'qoq');
+    chg(pctChg(r.epsAct, d.reports[k + 4] ? d.reports[k + 4].epsAct : null), 'yoy');
+  });
+  el('p', '', 'EPS changes: quarter over quarter and year over year. Revenue is not on the free data source.');
+  p.hidden = false;
+}
+function initEarn(){ $('erMore').addEventListener('click', function(){ var p = $('erPanel'); if (p.hidden) showEarnMore(); else p.hidden = true; }); }
 init();
 </script>
 </body>

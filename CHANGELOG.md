@@ -1,5 +1,15 @@
 # ChartLens changelog
 
+## v6.0 - Phase 6: earnings (free source)
+- Source: Alpha Vantage free plan through the Worker (route `/earnings-history`, 12 h cache, 25 requests per day). Finnhub free was rejected (about one month of calendar, last four quarters only). Finviz Elite can be added later: the page only needs the same answer shape (reports with date, time, EPS, revenue). Revenue is not on the free source, so revenue lines show a note.
+- Chart header: next earnings date with BMO/AMC ("ER Dec 6 AMC"), amber within 14 days.
+- Daily chart: a small light-grey triangle under the reaction candle (next day after the close, same day before the open; when the source gives no time, the bigger opening gap decides and the box says "time inferred") and a very faint dotted vertical line (28 % opacity). Tap a triangle: EPS actual vs estimate, surprise %, revenue note, and the reaction day's open and close vs the prior close. Tap anywhere else to close.
+- "More" (small, discreet, under the header): last 6 reports with surprise, quarter-over-quarter and year-over-year EPS change.
+- Cache: one Worker request per ticker per 12 h (kept in memory and in `wm-earn-cache`). A missing Worker secret or a reached daily limit shows a short note; the chart keeps working.
+- Deploy: (1) Cloudflare: replace the Worker code with the new `tiingo-proxy-worker.js` and Deploy. (2) Get a free key at alphavantage.co, then Settings > Variables and Secrets > Add, type Secret, name `ALPHAVANTAGE_KEY`, Deploy. (3) Upload `index.html` and `CHANGELOG.md` to GitHub.
+- Check: open AAPL, look for "ER ..." in the header, tap a triangle, tap More.
+- Notes: the master prompt's Finnhub fallback is not built (its free plan is too short). The triangles only exist on the 1D chart.
+
 ## v5.0 - Phase 5: drawing tools
 - Added: a Draw button on the chart (trend line, box, horizontal line, Measure %). Pick a tool, drag on the chart (one tap for the horizontal line). While a tool is active or a drawing is selected, the chart gestures are paused (a layer covers the chart) until you tap Done or Cancel. Tap a drawing to select it: drag its handles to move an end, drag the shape to move it all, Delete to remove it. "Delete all drawings here" asks first.
 - Storage: each point is (bar time, bars beyond that bar, price), saved per ticker and timeframe (AAPL|1D, AAPL|1H...). A point in the empty space right of the last bar keeps the last bar's time plus an offset, so drawings keep their place when new bars arrive.
